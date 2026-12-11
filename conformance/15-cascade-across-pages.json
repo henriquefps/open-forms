@@ -1,0 +1,123 @@
+{
+  "name": "cascade-across-pages",
+  "description": "Hidden answers cascade across pages until stable: b (page 2) is shown when a == \"yes\", c (page 1) when b == \"z\". With a = \"no\", b is cleared although page 2 was never opened, which hides and clears c, so its required check does not apply.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-a",
+                      "key": "a",
+                      "type": "text",
+                      "label": "a"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-c",
+                      "key": "c",
+                      "type": "text",
+                      "label": "c",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "b",
+                                  "operator": "equals",
+                                  "equalsValue": "z"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-b",
+                      "key": "b",
+                      "type": "text",
+                      "label": "b",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "yes"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "a": "no",
+    "b": "z",
+    "c": ""
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "a": "no"
+    }
+  }
+}

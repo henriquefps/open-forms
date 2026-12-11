@@ -263,6 +263,20 @@ Used on **Field** objects (any `targetProperty`), **Section** objects and **Page
 
 **Rules on repeater sub-fields.** A sub-field inside a repeater can carry `conditionalRules` too. They are evaluated **per item**: `dependentFieldKey` (and `compareToFieldKey`) naming another sub-field of the same repeater reads that item's value; any other key reads the form's top-level answer. So in one item a field can be shown while in the next it is hidden. A hidden sub-field is reset and left out of `getAnswers()` / `onSubmit` (same as a hidden top-level field), its required asterisk and `aria-required` follow `"required"` rules, and a hidden or disabled sub-field is not required when validating. Rules are re-evaluated on every change and when items are added or removed. Item rows follow the top-level row logic: a row inside an item collapses when every column in it is hidden, and a row with some columns hidden keeps the others in place (they move left, keeping their width, as at top level). These rules are written in the JSON only: the builder hides the rules panel for a sub-field of a repeater, but keeps any rules already in the schema.
 
+### Hidden answers are cleared on every page, until stable
+
+A field hidden by a rule loses its answer: it is **reset** to its empty value (`""`, `null` for `number`, the `defaultValue` or `false` for `boolean`, `minItems` empty items for `repeater`, empty cells for `matrix`) and an uploaded file reference is reported through `onFileRemoved` with reason `"hidden"`. This applies on **every page, drawn or not**, and is repeated until nothing changes, on `render()`, `restoreDraft()`, `setValue()` and every answer change. One pass, in this order:
+
+1. **Formulas:** calculated `number` fields are recalculated from the current answers. A calculated field that is hidden is **not** recalculated: it keeps its cleared value, `null`.
+2. **Pages, sections, fields:** for every page, if the page is hidden by its rules, every field on it is reset; otherwise every field hidden by its own or its section's visibility rules is reset.
+3. **Repeater items:** in every visible repeater, a sub-field hidden by its rules for one item (evaluated against that item) is reset in that item.
+
+Passes repeat until one changes nothing, capped at 10 passes. A field that is disabled but shown is not reset (it is only left out of `getAnswers()` and validation). Before the first pass, every field and every repeater item sub-field gets its default value (`""`, `null`, `false`/`defaultValue`, `[]` for a checkbox inside an item), on every page.
+
+The server-side validator (`OpenFormValidator.validateSubmission`, see *Server-side validation* in the Integration Guide) applies this same semantic before it validates a submission, so a stale answer of a hidden field is dropped on the server too.
+
+What this means for rules that depend on a hidden field: they see its **empty** value, never the answer it held before it was hidden, wherever the two fields are. So hiding a field cascades: with `b` (page 2) shown when `a == "yes"` and `c` (page 1) shown when `b == "z"`, answering `a = "no"` resets `b`, which hides and resets `c`, even though page 2 was never opened. A rule that tests for an empty value (for example `notEquals "x"`) on a hidden field is therefore satisfied. Answers passed to `render()` or `restoreDraft()` are settled the same way before the first page is drawn, so a stale answer of a hidden field is dropped right away. A rule whose condition depends on the field it hides (directly or through a formula) may never settle: the loop then stops at the cap, after a reset step, so such a field ends empty.
+
 ### Page branching (rules on a page)
 
 A `Page` can carry `conditionalRules` with `"targetProperty": "visibility"`, written exactly like the rules of a section or field (same `andGroups`, same operators). A page with no visibility rule is always shown; with rules it is shown when **any** of them is satisfied. This is how a form skips ahead: **"if the answer on page 1 is No, jump to page 4" means pages 2 and 3 are hidden when the answer is No.**
@@ -286,7 +300,7 @@ A hidden page behaves as follows, re-evaluated live as the answers change:
 
 - **Navigation:** Next/Previous go to the next/previous visible page; the step tabs list only the visible pages, numbered `1..n` again, and the progress bar and the "Step x of n" header count visible pages. The Submit button is on the last visible page. A form whose pages are all hidden but one becomes a single-page form.
 - **Current page hidden:** if an answer hides the page the user is on (for example after `setValue()`), the form moves to the nearest previous visible page (or the next one if there is none before it) and fires `onPageChange`.
-- **Answers:** fields on a hidden page are not validated and are left out of `getAnswers()` / `onSubmit`. As with a hidden field or section, their answers are **reset** when the page becomes hidden (an uploaded file reference is reported through `onFileRemoved` with reason `"hidden"`), so showing the page again starts empty.
+- **Answers:** fields on a hidden page are not validated and are left out of `getAnswers()` / `onSubmit`. As with a hidden field or section, their answers are **reset** when the page becomes hidden (an uploaded file reference is reported through `onFileRemoved` with reason `"hidden"`), so showing the page again starts empty (see *Hidden answers are cleared on every page, until stable*).
 - **API:** `goToPage(index)` returns `false` for a hidden page, `getVisiblePages()` returns the visible indices, `getDraft().pageIndex` stays the absolute index in `pages` and `restoreDraft()` onto a hidden page opens the nearest visible one. `print()` leaves hidden pages out.
 - **Which fields a page rule can use:** answers from **earlier pages**. A page rule that depends on a field on its own page is meaningless (the page would hide itself while it is being answered) and one that depends on a later page reads an answer that does not exist yet the first time through; `validateSchema()` warns about both (`page-rule-self-reference`, `page-rule-forward-reference`). The Builder only offers fields of earlier pages.
 - **Schema version:** unchanged (`schemaVersion` 2): `conditionalRules` on a page is purely additive, and a renderer from before this feature ignores it and shows every page.
@@ -299,7 +313,7 @@ The `greaterThan`/`lessThan` family of operators is date-aware: `"2026-07-01"` c
 
 ## 6. Cross-Field Validations (`crossFieldRules`)
 
-Root-level array for rules that compare **multiple fields against each other** before allowing submission (e.g. "end date must not be before start date", "these three percentages must not sum above 100"). Uses the exact same `andGroups`/`Condition` shape as section 5.
+Root-level array for rules that compare **multiple fields against each other** before allowing submission (e.g. "end date must not be before start date", "these three percentages must not sum above 100"). Uses the exact same `andGroups`/`Condition` shape as section 5. Every check in this section, and the required/pattern checks, runs in the browser (`renderer.validate()`) and again on your server with `OpenFormValidator.validateSubmission()` (Integration Guide, *Server-side validation*).
 
 | Property | Type | Notes |
 | :--- | :--- | :--- |
@@ -406,6 +420,7 @@ renderer.restoreDraft(draft);  // puts a draft (object or JSON string) back; fal
 renderer.clearDraft();         // Promise; deletes the stored draft (no-op without draftStorage)
 renderer.answers;              // the live internal answers object (prefer getAnswers())
 OpenFormRenderer.validateSchema(schema); // static: { valid, errors: [{ path, code, message }], warnings } (section 1)
+OpenFormValidator.validateSubmission(schema, answers, { apiOptions }); // src/validator.js, server side: { valid, errors: [{ key, type, pageIndex }], answers }
 renderer.destroy();            // unmounts; removes window listeners, observers, timers, shared nodes
 OpenFormRenderer.escapeHtml(s); // static helper used for every string the renderer puts in HTML
 ```

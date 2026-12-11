@@ -1,0 +1,174 @@
+{
+  "name": "disabled-fields",
+  "description": "A disabled field (static or by rule) keeps its value, is not validated (even when required) and is left out of the answers; it is not cleared, so rules that read it still see it.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-locked",
+                      "key": "locked",
+                      "type": "text",
+                      "label": "locked",
+                      "required": true,
+                      "disabled": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-mode",
+                      "key": "mode",
+                      "type": "text",
+                      "label": "mode"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-byRule",
+                      "key": "byRule",
+                      "type": "text",
+                      "label": "byRule",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "disabled",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "mode",
+                                  "operator": "equals",
+                                  "equalsValue": "ro"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-unlockedByRule",
+                      "key": "unlockedByRule",
+                      "type": "text",
+                      "label": "unlockedByRule",
+                      "disabled": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "disabled",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "mode",
+                                  "operator": "equals",
+                                  "equalsValue": "nope"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ],
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-readsLocked",
+                      "key": "readsLocked",
+                      "type": "text",
+                      "label": "readsLocked",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "locked",
+                                  "operator": "equals",
+                                  "equalsValue": "kept"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "locked": "kept",
+    "mode": "ro",
+    "byRule": "",
+    "unlockedByRule": "",
+    "readsLocked": ""
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "unlockedByRule",
+        "pageIndex": 0,
+        "type": "required"
+      },
+      {
+        "key": "readsLocked",
+        "pageIndex": 0,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "mode": "ro",
+      "unlockedByRule": "",
+      "readsLocked": ""
+    }
+  }
+}

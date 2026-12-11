@@ -1,0 +1,138 @@
+{
+  "name": "page-visibility",
+  "description": "Page branching: page 2 is hidden when interested is \"No\", so its required field is not validated and its answers are dropped; page 3 always shows. Error pageIndex is the absolute page index.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-interested",
+                      "key": "interested",
+                      "type": "radio",
+                      "label": "interested",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "YES",
+                          "value": "Yes"
+                        },
+                        {
+                          "label": "NO",
+                          "value": "No"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "conditionalRules": [
+          {
+            "targetProperty": "visibility",
+            "andGroups": [
+              {
+                "conditions": [
+                  {
+                    "dependentFieldKey": "interested",
+                    "operator": "equals",
+                    "equalsValue": "Yes"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-budget",
+                      "key": "budget",
+                      "type": "text",
+                      "label": "budget",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p3",
+        "title": "p3",
+        "sections": [
+          {
+            "sectionId": "p3-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p3-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-email",
+                      "key": "email",
+                      "type": "text",
+                      "label": "email",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "interested": "No",
+    "budget": "100"
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "email",
+        "pageIndex": 2,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "interested": "No",
+      "email": ""
+    }
+  }
+}

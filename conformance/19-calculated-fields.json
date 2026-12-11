@@ -1,0 +1,193 @@
+{
+  "name": "calculated-fields",
+  "description": "Calculated values are recomputed on the server: the submitted total is ignored. A hidden calculated field stays null and is left out, and a rule ordering on it never holds.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-a",
+                      "key": "a",
+                      "type": "number",
+                      "label": "a"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-b",
+                      "key": "b",
+                      "type": "number",
+                      "label": "b"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-showTax",
+                      "key": "showTax",
+                      "type": "boolean",
+                      "label": "showTax"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-total",
+                      "key": "total",
+                      "type": "number",
+                      "label": "total",
+                      "isCalculated": true,
+                      "formulaExpression": "{a} + {b} * 2"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-tax",
+                      "key": "tax",
+                      "type": "number",
+                      "label": "tax",
+                      "isCalculated": true,
+                      "formulaExpression": "Math.round({total} * 0.15)",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "showTax",
+                                  "operator": "equals",
+                                  "equalsValue": true
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-bigOrder",
+                      "key": "bigOrder",
+                      "type": "text",
+                      "label": "bigOrder",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "total",
+                                  "operator": "greaterThan",
+                                  "equalsValue": 100
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-taxNote",
+                      "key": "taxNote",
+                      "type": "text",
+                      "label": "taxNote",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "tax",
+                                  "operator": "greaterThan",
+                                  "equalsValue": 0
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "a": "3",
+    "b": 4,
+    "total": 999,
+    "tax": 50,
+    "showTax": false,
+    "taxNote": "stale"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "a": 3,
+      "b": 4,
+      "showTax": false,
+      "total": 11
+    }
+  }
+}

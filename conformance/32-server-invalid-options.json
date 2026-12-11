@@ -1,0 +1,204 @@
+{
+  "name": "server-invalid-options",
+  "description": "Static option membership: dropdown, radio, every checkbox value, every matrix cell (rowKey); unknown matrix row keys are dropped. Option values compare as strings.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-dropdown",
+                      "key": "dropdown",
+                      "type": "dropdown",
+                      "label": "dropdown",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-radio",
+                      "key": "radio",
+                      "type": "radio",
+                      "label": "radio",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "One",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-radioNum",
+                      "key": "radioNum",
+                      "type": "radio",
+                      "label": "radioNum",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "One",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-checkbox",
+                      "key": "checkbox",
+                      "type": "checkbox",
+                      "label": "checkbox",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-matrix",
+                      "key": "matrix",
+                      "type": "matrix",
+                      "label": "matrix",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "GOOD",
+                          "value": "good"
+                        },
+                        {
+                          "label": "BAD",
+                          "value": "bad"
+                        }
+                      ],
+                      "matrixRows": [
+                        {
+                          "key": "r1",
+                          "label": "R1"
+                        },
+                        {
+                          "key": "r2",
+                          "label": "R2"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "dropdown": "z",
+    "radio": "2",
+    "radioNum": 1,
+    "checkbox": [
+      "a",
+      "z"
+    ],
+    "matrix": {
+      "r1": "good",
+      "r2": "meh",
+      "r9": "good"
+    }
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "dropdown",
+        "pageIndex": 0,
+        "type": "invalidOption"
+      },
+      {
+        "key": "radio",
+        "pageIndex": 0,
+        "type": "invalidOption"
+      },
+      {
+        "key": "checkbox",
+        "pageIndex": 0,
+        "type": "invalidOption"
+      },
+      {
+        "key": "matrix",
+        "rowKey": "r2",
+        "pageIndex": 0,
+        "type": "invalidOption"
+      }
+    ],
+    "answers": {
+      "dropdown": "z",
+      "radio": "2",
+      "radioNum": 1,
+      "checkbox": [
+        "a",
+        "z"
+      ],
+      "matrix": {
+        "r1": "good",
+        "r2": "meh"
+      }
+    }
+  }
+}

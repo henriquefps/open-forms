@@ -1,0 +1,257 @@
+{
+  "name": "server-item-count",
+  "description": "Repeater length must be within minItems (default 0 when absent: an item can be deleted down to it) and maxItems (default 10).",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-few",
+                      "key": "few",
+                      "type": "repeater",
+                      "label": "few",
+                      "minItems": 2,
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-a",
+                                "key": "a",
+                                "type": "text",
+                                "label": "a"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-many",
+                      "key": "many",
+                      "type": "repeater",
+                      "label": "many",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-b",
+                                "key": "b",
+                                "type": "text",
+                                "label": "b"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-bounded",
+                      "key": "bounded",
+                      "type": "repeater",
+                      "label": "bounded",
+                      "minItems": 0,
+                      "maxItems": 2,
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-c",
+                                "key": "c",
+                                "type": "text",
+                                "label": "c"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-none",
+                      "key": "none",
+                      "type": "repeater",
+                      "label": "none",
+                      "minItems": 0,
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-d",
+                                "key": "d",
+                                "type": "text",
+                                "label": "d"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "few": [
+      {
+        "a": "1"
+      }
+    ],
+    "many": [
+      {
+        "b": "0"
+      },
+      {
+        "b": "1"
+      },
+      {
+        "b": "2"
+      },
+      {
+        "b": "3"
+      },
+      {
+        "b": "4"
+      },
+      {
+        "b": "5"
+      },
+      {
+        "b": "6"
+      },
+      {
+        "b": "7"
+      },
+      {
+        "b": "8"
+      },
+      {
+        "b": "9"
+      },
+      {
+        "b": "10"
+      }
+    ],
+    "bounded": [
+      {},
+      {}
+    ],
+    "none": []
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "few",
+        "pageIndex": 0,
+        "type": "itemCount"
+      },
+      {
+        "key": "many",
+        "pageIndex": 0,
+        "type": "itemCount"
+      }
+    ],
+    "answers": {
+      "few": [
+        {
+          "a": "1"
+        }
+      ],
+      "many": [
+        {
+          "b": "0"
+        },
+        {
+          "b": "1"
+        },
+        {
+          "b": "2"
+        },
+        {
+          "b": "3"
+        },
+        {
+          "b": "4"
+        },
+        {
+          "b": "5"
+        },
+        {
+          "b": "6"
+        },
+        {
+          "b": "7"
+        },
+        {
+          "b": "8"
+        },
+        {
+          "b": "9"
+        },
+        {
+          "b": "10"
+        }
+      ],
+      "bounded": [
+        {
+          "c": ""
+        },
+        {
+          "c": ""
+        }
+      ],
+      "none": []
+    }
+  }
+}

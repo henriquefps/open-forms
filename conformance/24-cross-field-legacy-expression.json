@@ -1,0 +1,139 @@
+{
+  "name": "cross-field-legacy-expression",
+  "description": "Legacy expression rules: the rule is valid when the expression is truthy. Dates become milliseconds, empty values 0; an expression with characters outside the allow-list, or invalid syntax, fails.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-startDate",
+                      "key": "startDate",
+                      "type": "date",
+                      "label": "startDate"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-endDate",
+                      "key": "endDate",
+                      "type": "date",
+                      "label": "endDate"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-qty",
+                      "key": "qty",
+                      "type": "number",
+                      "label": "qty"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "crossFieldRules": [
+      {
+        "ruleId": "order",
+        "targetFields": [
+          "endDate"
+        ],
+        "errorMessage": "End before start",
+        "expression": "{endDate} >= {startDate}"
+      },
+      {
+        "ruleId": "ok",
+        "targetFields": [
+          "startDate"
+        ],
+        "expression": "{qty} * 2 == 18 && Math.max({qty}, 1) > 3"
+      },
+      {
+        "ruleId": "unsafe",
+        "targetFields": [
+          "qty"
+        ],
+        "expression": "alert(1)"
+      },
+      {
+        "ruleId": "syntax",
+        "targetFields": [
+          "qty"
+        ],
+        "expression": "({qty} >"
+      }
+    ]
+  },
+  "answers": {
+    "startDate": "2026-07-10",
+    "endDate": "2026-07-01",
+    "qty": 9
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "endDate",
+        "pageIndex": 0,
+        "type": "crossField"
+      },
+      {
+        "key": "qty",
+        "pageIndex": 1,
+        "type": "crossField"
+      },
+      {
+        "key": "qty",
+        "pageIndex": 1,
+        "type": "crossField"
+      }
+    ],
+    "answers": {
+      "startDate": "2026-07-10",
+      "endDate": "2026-07-01",
+      "qty": 9
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "server-answers-not-object",
+  "description": "Answers that are not a plain object (here an array) are treated as {}.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-name",
+                      "key": "name",
+                      "type": "text",
+                      "label": "name",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    "name"
+  ],
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "name",
+        "pageIndex": 0,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "name": ""
+    }
+  }
+}

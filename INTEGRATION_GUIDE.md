@@ -13,14 +13,16 @@ You can load OpenForms assets directly using **jsDelivr**:
 
 ```html
 <!-- Stylesheet -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/openforms.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.css">
 
 <!-- Visual Builder (OpenFormBuilder) -->
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/builder.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/builder.js"></script>
 
 <!-- Form Player / Renderer (OpenFormRenderer) -->
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/renderer.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/renderer.js"></script>
 ```
+
+A third file, `validator.js` (`OpenFormValidator`), re-checks submissions on your server; see [section 8](#8-server-side-validation).
 
 Both scripts are plain classic `<script>` tags — no bundler, no ES module imports required. Each one is fully self-contained; load only `renderer.js` if you just need to play back forms, without ever loading `builder.js`.
 
@@ -37,7 +39,7 @@ Importing never touches `window` or `document`, so it is safe in Node or during 
 **TypeScript.** `src/openforms.d.ts` declares both classes, their options and callbacks, and the schema and answer types (`FormSchema`, `Field`, `FormAnswers`, …). Reference it from your project, for example by copying it next to your sources, or straight from the CDN:
 
 ```ts
-/// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/openforms.d.ts" />
+/// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.d.ts" />
 ```
 
 and `import type { FormSchema } from './openforms'` when you use a local copy.
@@ -561,3 +563,75 @@ When a user taps an uploaded file attachment (like a PDF or DOCX) to view it:
   * **Capacitor:** Install both `@capacitor/share` and `@capacitor/filesystem`. OpenForms will write the file cache to the device's storage and open the native share sheet.
 
     If no sharing plugins are detected, OpenForms falls back to the standard web download method.
+
+---
+
+## 8. Server-side validation
+
+**Why.** The renderer validates in the browser, and anything in a browser can be bypassed: a user can edit the page, replay the request or post answers without opening the form. Before you store a submission, check it again on your server. `OpenFormValidator` (`src/validator.js`) applies the renderer's own rules to the submitted answers, with no browser: the same schema normalisation, the same hidden-field clearing, the same formulas, required, pattern and cross-field checks, plus the shape checks the renderer's widgets make unnecessary in a browser (a dropdown can only produce one of its options; a forged request can send anything).
+
+**Loading.** One self-contained file with no dependencies. It never touches `window` or `document`, and neither the renderer nor the builder needs it (or loads it).
+
+```js
+// Node (CommonJS), from a copy of the file or the public repository
+const OpenFormValidator = require('./openforms/validator.js');
+```
+
+```html
+<!-- Any page or JS runtime with a global scope (the class becomes window.OpenFormValidator) -->
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/validator.js"></script>
+```
+
+Pin the same version as the renderer that showed the form, so both apply the same rules.
+
+**API.** One synchronous, pure function:
+
+```js
+const { valid, errors, answers } = OpenFormValidator.validateSubmission(schema, submittedAnswers, {
+  apiOptions: { country: [{ value: 'PT' }, { value: 'BR' }] }, // optional, see below
+});
+if (!valid) return res.status(422).json({ errors });
+await save(answers); // store the returned answers, not the submitted ones
+```
+
+- `schema`: the stored form schema, any supported version. It is normalised exactly like the renderer does (migrations, defaults) and never modified. A missing or broken schema (not an object, or without a non-empty `pages` array or legacy `rows`) throws a `TypeError` instead of validating against an empty form, so a server that loaded the wrong schema fails closed.
+- Submitted values nested more than 32 levels deep are an `invalidType` for their field (no stack overflow on hostile bodies). Still cap the request body size in your server.
+- `submittedAnswers`: the untrusted request body. Anything that is not a plain object counts as `{}`. Keys that are not fields are dropped (also inside repeater items), defaults are filled and `number` values converted exactly like `render()` does, and submitted values of calculated fields are ignored and recomputed.
+- `options.apiOptions`: for fields with `optionsType: 'api'`, the options your server already resolved, by field key (for a sub-field inside a repeater, the sub-field's key): `{ [key]: [{ value }] }`. Without an entry, values of that field are only type-checked. The validator is synchronous on purpose: resolve the options first, then call it.
+- Returns `valid`, `errors` and `answers`. `answers` is exactly what the renderer's `getAnswers()` would return for the settled answers: visible and enabled fields only, repeater items without hidden or disabled sub-fields, no internal keys. It is a deep copy. Store it instead of the submitted object.
+
+Each error is `{ key, type, pageIndex }`. Inside a repeater item it also has `itemIndex` and `subKey` (and `key` is the repeater's key); an item that is not an object has `itemIndex` only. A matrix row whose value is wrong has `rowKey`. A field gets at most one error (a matrix one per wrong row), in the order of the renderer's `validate()`: page by page, fields in order, then the page's cross-field rules. Errors are only reported for fields that are visible and enabled, like the renderer: a hidden field is cleared, whatever was sent for it.
+
+| `type` | Meaning | Renderer |
+| :--- | :--- | :--- |
+| `required` | A required field (by `required` or a `"required"` rule) is empty | same check |
+| `pattern` | A `text` value does not fully match `validationRegex` | same check |
+| `crossField` | A `crossFieldRules` entry fired; one error per target field on the page | same check |
+| `invalidType` | The value has a shape the renderer never stores for that field type (for example a number for a `text` field, a string for `checkbox`, an impossible date, a file without `name`) | server only |
+| `invalidOption` | A `dropdown`/`radio` value, a `checkbox` value or a `matrix` cell is not one of the field's options (static options, or `apiOptions` for api fields) | server only |
+| `itemCount` | A repeater has fewer items than `minItems` (default 0) or more than `maxItems` (default 10) | server only |
+| `mask` | A masked `text`/`number` value is not what the renderer stores for that mask (re-applying the mask, with `maskCleanValue`, would change it) | server only |
+
+`OpenFormValidator.ERROR_TYPES` lists them. Errors carry no text: translate them in your own language from `type`, and add the field's label from the schema (`translations[locale].fields[key].label` or `label`). For `crossField`, the rule's `errorMessage` is in `schema.crossFieldRules`; for `pattern`, the field's `errorMessage`. The renderer's built-in messages are in [renderer-translations.json](./renderer-translations.json) (`requiredFieldBubble`, `patternValidationBubble`, `crossFieldDefaultError`) if you want the same wording.
+
+Expected shapes, per field type: `text`/`textarea`/`signature` a string; `date` `""` or a real date written `YYYY-MM-DD`; `number` a number or `null` (or text, for a mask that keeps literal characters); `boolean` `true`/`false`; `dropdown`/`radio` a string or number; `checkbox` an array of strings or numbers, or `""`; `matrix` an object of row key to option value (unknown row keys are dropped); `repeater` an array of objects; `file` `""` or an object with a non-empty string `name` (`size` a non-negative number, `type`/`content`/`url` strings and `id` a string or number when present; other keys are kept). See the [Schema Reference](SCHEMA_REFERENCE.md#field-types-reference).
+
+**Hidden fields.** The validator settles the answers exactly like the renderer before it validates: formulas are recalculated (a hidden calculated field stays `null`), and fields hidden by their page, section or own rules, and repeater sub-fields hidden in an item, are reset on every page, repeated until nothing changes (at most 10 passes). Disabled fields are not reset, but are left out of the answers and of validation. So a stale answer of a field the user could not see neither blocks nor reaches you. Details in the [Schema Reference, section 5](SCHEMA_REFERENCE.md#hidden-answers-are-cleared-on-every-page-until-stable).
+
+**Disabled and prefilled fields: merge your own values.** A disabled field (static `disabled` or a `"disabled"` rule) is left out of the renderer's `getAnswers()`, so it is not in what the browser posts, yet rules may depend on it. For example, `country` prefilled by the host and disabled, and `cpf` required and shown when `country` is `"BR"`: the browser posts `{ cpf: "123" }`, and validated alone `country` is empty, `cpf` is hidden and silently dropped. Before calling `validateSubmission`, merge the values **you** set for fields you prefilled or disabled over the submitted answers (yours last), and never trust submitted values for them: otherwise a forged `{ country: "US" }` skips `cpf`.
+
+```js
+const answers = { ...req.body, ...valuesTheHostPrefilled }; // e.g. { country: user.country }
+const result = OpenFormValidator.validateSubmission(schema, answers);
+```
+
+**Other helpers.** `OpenFormValidator.normalizeSchema(schema)` returns the normalised copy, `evaluateExpression(source)` is the CSP-safe formula evaluator, `maskedValue(field, value)` the value the renderer would store for a masked input, plus `applyMask`, `getCleanValue`, `toNumberAnswer`, `hasFileAnswer`, `hasSignatureAnswer`, `deepClone` and the constants `VERSION`, `SCHEMA_VERSION`, `MAX_RULE_PASSES`, `FIELD_TYPES`, `ERROR_TYPES`. To check the schema itself (unknown types, duplicate keys, broken references), use `OpenFormRenderer.validateSchema(schema)`: it is static and also runs in Node via `require('./renderer.js')`, so the validator does not repeat it. Types are in `openforms.d.ts` (`SubmissionError`, `SubmissionValidationResult`, ...).
+
+**What it does not cover.**
+
+- Who may submit or edit the record: authentication and authorisation are yours.
+- Files: it checks the shape of the reference, not the file. Check the real content, type and size (`maxFileSizeMB`, `acceptedTypes`) where you store it, for example in your `uploadProvider` endpoint.
+- Options of `optionsType: 'api'` fields when you pass no `apiOptions` for them.
+- The `uploadPending` error of the renderer, which only exists in a browser.
+
+**Conformance vectors (ports to .NET, Java, Python, ...).** The folder [`conformance/`](./conformance/) holds JSON test cases, each `{ name, description, schema, answers, options?, expected: { valid, errors, answers }, serverOnly? }`. They are the contract of this validator: the JavaScript validator passes all of them, and every case not marked `serverOnly` also gives the same errors and answers in the real renderer. To port the validator to another language, run every vector through your implementation and compare `valid`, `errors` (same order) and `answers` (deep equality). `serverOnly: true` marks cases for checks the renderer does not perform (types, options, item counts, masks, unknown keys).

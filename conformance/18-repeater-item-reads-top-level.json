@@ -1,0 +1,173 @@
+{
+  "name": "repeater-item-reads-top-level",
+  "description": "A sub-field rule naming a top-level key reads the top-level answer; a hidden repeater is reset to minItems empty items and left out.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-hasKids",
+                      "key": "hasKids",
+                      "type": "boolean",
+                      "label": "hasKids"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-city",
+                      "key": "city",
+                      "type": "text",
+                      "label": "city"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-kids",
+                      "key": "kids",
+                      "type": "repeater",
+                      "label": "kids",
+                      "minItems": 1,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "hasKids",
+                                  "operator": "equals",
+                                  "equalsValue": true
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ],
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-kidName",
+                                "key": "kidName",
+                                "type": "text",
+                                "label": "kidName",
+                                "required": true
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-visits",
+                      "key": "visits",
+                      "type": "repeater",
+                      "label": "visits",
+                      "minItems": 0,
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-where",
+                                "key": "where",
+                                "type": "text",
+                                "label": "where",
+                                "required": true,
+                                "conditionalRules": [
+                                  {
+                                    "targetProperty": "visibility",
+                                    "andGroups": [
+                                      {
+                                        "conditions": [
+                                          {
+                                            "dependentFieldKey": "city",
+                                            "operator": "notEquals",
+                                            "equalsValue": ""
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "hasKids": false,
+    "kids": [
+      {
+        "kidName": "Ann"
+      },
+      {
+        "kidName": "Bob"
+      }
+    ],
+    "city": "",
+    "visits": [
+      {
+        "where": ""
+      }
+    ]
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "hasKids": false,
+      "city": "",
+      "visits": [
+        {}
+      ]
+    }
+  }
+}

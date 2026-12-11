@@ -1,0 +1,100 @@
+{
+  "name": "mask-values",
+  "description": "Values of masked fields as the renderer stores them: clean value (maskCleanValue default true), formatted value (maskCleanValue false), a masked number, partial input.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-cpf",
+                      "key": "cpf",
+                      "type": "text",
+                      "label": "cpf",
+                      "mask": "999.999.999-99"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-phone",
+                      "key": "phone",
+                      "type": "text",
+                      "label": "phone",
+                      "mask": "(99) 9999-9999",
+                      "maskCleanValue": false
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-amount",
+                      "key": "amount",
+                      "type": "number",
+                      "label": "amount",
+                      "mask": "9.999"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-partial",
+                      "key": "partial",
+                      "type": "text",
+                      "label": "partial",
+                      "mask": "999-999"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "cpf": "12345678901",
+    "phone": "(11) 2345-6789",
+    "amount": 1234,
+    "partial": "12"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "cpf": "12345678901",
+      "phone": "(11) 2345-6789",
+      "amount": 1234,
+      "partial": "12"
+    }
+  }
+}

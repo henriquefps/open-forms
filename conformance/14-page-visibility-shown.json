@@ -1,0 +1,143 @@
+{
+  "name": "page-visibility-shown",
+  "description": "Same form with interested \"Yes\": page 2 is shown and validated; errors carry pageIndex 1 and 2.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-interested",
+                      "key": "interested",
+                      "type": "radio",
+                      "label": "interested",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "YES",
+                          "value": "Yes"
+                        },
+                        {
+                          "label": "NO",
+                          "value": "No"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "conditionalRules": [
+          {
+            "targetProperty": "visibility",
+            "andGroups": [
+              {
+                "conditions": [
+                  {
+                    "dependentFieldKey": "interested",
+                    "operator": "equals",
+                    "equalsValue": "Yes"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-budget",
+                      "key": "budget",
+                      "type": "text",
+                      "label": "budget",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p3",
+        "title": "p3",
+        "sections": [
+          {
+            "sectionId": "p3-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p3-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-email",
+                      "key": "email",
+                      "type": "text",
+                      "label": "email",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "interested": "Yes"
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "budget",
+        "pageIndex": 1,
+        "type": "required"
+      },
+      {
+        "key": "email",
+        "pageIndex": 2,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "interested": "Yes",
+      "budget": "",
+      "email": ""
+    }
+  }
+}

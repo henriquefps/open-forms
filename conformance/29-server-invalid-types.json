@@ -1,0 +1,320 @@
+{
+  "name": "server-invalid-types",
+  "description": "A value whose shape the renderer never stores for its field type is an invalidType error (and is replaced by the default while rules run): text given a number, number given text, boolean given a string, impossible date, checkbox given a string, matrix given an array, repeater given an object, signature given a number, dropdown given an object, file without a name.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-text",
+                      "key": "text",
+                      "type": "text",
+                      "label": "text"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-number",
+                      "key": "number",
+                      "type": "number",
+                      "label": "number"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-boolean",
+                      "key": "boolean",
+                      "type": "boolean",
+                      "label": "boolean"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-date",
+                      "key": "date",
+                      "type": "date",
+                      "label": "date"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-checkbox",
+                      "key": "checkbox",
+                      "type": "checkbox",
+                      "label": "checkbox",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-matrix",
+                      "key": "matrix",
+                      "type": "matrix",
+                      "label": "matrix",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        }
+                      ],
+                      "matrixRows": [
+                        {
+                          "key": "r1",
+                          "label": "R1"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-repeater",
+                      "key": "repeater",
+                      "type": "repeater",
+                      "label": "repeater",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-sub",
+                                "key": "sub",
+                                "type": "text",
+                                "label": "sub"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r7",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-signature",
+                      "key": "signature",
+                      "type": "signature",
+                      "label": "signature"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r8",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-dropdown",
+                      "key": "dropdown",
+                      "type": "dropdown",
+                      "label": "dropdown",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r9",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-file",
+                      "key": "file",
+                      "type": "file",
+                      "label": "file"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r10",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-textareaNull",
+                      "key": "textareaNull",
+                      "type": "textarea",
+                      "label": "textareaNull"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "text": 12,
+    "number": "abc",
+    "boolean": "true",
+    "date": "2026-02-30",
+    "checkbox": "a",
+    "matrix": [
+      "a"
+    ],
+    "repeater": {
+      "sub": "x"
+    },
+    "signature": 1,
+    "dropdown": {
+      "value": "a"
+    },
+    "file": {
+      "size": 1
+    },
+    "textareaNull": null
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "text",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "number",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "boolean",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "date",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "checkbox",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "matrix",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "repeater",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "signature",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "dropdown",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "file",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "textareaNull",
+        "pageIndex": 0,
+        "type": "invalidType"
+      }
+    ],
+    "answers": {
+      "text": "",
+      "number": null,
+      "boolean": false,
+      "date": "",
+      "checkbox": "",
+      "matrix": {
+        "r1": ""
+      },
+      "repeater": [
+        {
+          "sub": ""
+        }
+      ],
+      "signature": "",
+      "dropdown": "",
+      "file": "",
+      "textareaNull": ""
+    }
+  }
+}

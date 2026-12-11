@@ -209,10 +209,12 @@ const BUILT_IN_TRANSLATIONS = {
 };
 
 class OpenFormRenderer {
-  static VERSION = '1.6.0';
+  static VERSION = '1.7.0';
 
   /** Current schema format version written by the builder (schemas without it are version 1). */
   static SCHEMA_VERSION = 2;
+  /** Cap on every rule/formula relaxation loop (settle, formulas, repeater items). */
+  static MAX_RULE_PASSES = 10;
   /** Field types this build knows how to render. */
   static FIELD_TYPES = ['header', 'paragraph', 'text', 'textarea', 'number', 'date', 'boolean', 'dropdown', 'radio', 'checkbox', 'signature', 'file', 'repeater', 'matrix'];
   /** `accept` list used by file fields without `acceptedTypes`. */
@@ -1395,7 +1397,32 @@ class OpenFormRenderer {
     this.schema.pages.forEach(page => (page.sections || []).forEach(section => (section.rows || []).forEach(row => {
       (row.columns || []).forEach(col => {
         if (col && col.field) this.ensureAnswerDefault(col.field);
+        if (col && col.field && col.field.type === 'repeater') this._ensureItemDefaults(col.field);
       });
+    })));
+  }
+
+  /**
+   * Gives every item of a repeater each missing sub-field's default (boolean: defaultValue/false,
+   * checkbox: [], number: null, others: ''), as drawing the item does, so items on pages not
+   * drawn yet hold the same values (rules and getAnswers() see the same thing on every page).
+   * NOTE: copied in src/validator.js (tests/validator/conformance.test.js).
+   */
+  _ensureItemDefaults(field) {
+    const items = this.answers[field.key];
+    if (!Array.isArray(items)) return;
+    items.forEach(item => (field.rows || []).forEach(row => ((row && row.columns) || []).forEach(col => {
+      const subField = col && col.field;
+      if (!subField || !item || typeof item !== 'object' || !subField.key || subField.key in item) return;
+      if (subField.type === 'boolean') {
+        item[subField.key] = subField.defaultValue !== undefined ? subField.defaultValue : false;
+      } else if (subField.type === 'checkbox') {
+        item[subField.key] = [];
+      } else if (subField.type === 'number') {
+        item[subField.key] = null;
+      } else {
+        item[subField.key] = '';
+      }
     })));
   }
 
@@ -1504,7 +1531,6 @@ class OpenFormRenderer {
     // restoreDraft()) falls back to the nearest visible one before anything is drawn.
     const visibility = this._syncPageVisibility();
     if (visibility.target !== null) this.activePageIndex = visibility.target;
-    if (visibility.cleared) this.recalculateFormulas();
     // The previous page's DOM is about to be discarded: drop its signature pads (window
     // listeners + ResizeObservers) and invalidate pending option loads that target it.
     this.teardownSignaturePads();
@@ -1650,38 +1676,62 @@ class OpenFormRenderer {
   }
 
   /**
-   * Applies page rules: resets the answers of every hidden page (like a hidden field or
-   * section, onFileRemoved 'hidden' included; repeated until stable because clearing can flip
-   * another page's rule) and, when the active page is hidden, picks where to go: the nearest
-   * previous visible page, else the nearest next one.
+   * Settles the answers (see _settleAnswers: hidden pages, sections, fields and repeater
+   * sub-fields are cleared on every page until stable) and, when the active page is hidden,
+   * picks where to go: the nearest previous visible page, else the nearest next one.
    *
    * @returns {{ cleared: boolean, target: number|null }} target is null when the active page stays.
    */
   _syncPageVisibility() {
-    let cleared = false;
-    if (!this.schema || !this.schema.pages.some(p => (p.conditionalRules || []).length > 0)) {
-      return { cleared, target: null };
-    }
-    let changed = true;
-    for (let iterations = 0; changed && iterations < 10; iterations++) {
-      changed = false;
-      this.schema.pages.forEach((page, index) => {
-        if (this.isPageVisible(index)) return;
-        (page.sections || []).forEach(section => (section.rows || []).forEach(row => (row.columns || []).forEach(col => {
-          const field = col && col.field;
-          if (!field || field.type === 'header' || field.type === 'paragraph' || !OpenFormRenderer.FIELD_TYPES.includes(field.type)) return;
-          if (this.hasNonDefaultValue(field)) {
-            this.clearFieldState(field);
-            changed = true;
-            cleared = true;
-          }
-        })));
-      });
-    }
+    const cleared = this._settleAnswers();
+    if (!this.schema) return { cleared, target: null };
     const visible = this.getVisiblePages();
     if (visible.length === 0 || visible.includes(this.activePageIndex)) return { cleared, target: null };
     const before = visible.filter(i => i < this.activePageIndex);
     return { cleared, target: before.length > 0 ? before[before.length - 1] : visible[0] };
+  }
+
+  /**
+   * The hidden-field semantic, over ALL pages (drawn or not), in memory only (no DOM reads):
+   * repeat until nothing changes (at most MAX_RULE_PASSES) { recalculate formulas (a hidden
+   * calculated field is skipped and keeps its cleared null); for every page: a page hidden by
+   * its rules has every input field cleared; otherwise every field whose own or section rules
+   * hide it is cleared, and in every visible repeater each item's sub-fields hidden by their
+   * rules (evaluated against that item) are cleared in the item }. Disabled fields are never
+   * cleared. Clearing goes through clearFieldState (onFileRemoved 'hidden', aborted uploads).
+   *
+   * @returns {boolean} whether anything was cleared.
+   */
+  _settleAnswers() {
+    if (!this.schema || !this.schema.pages) return false;
+    let cleared = false;
+    for (let pass = 0; pass < OpenFormRenderer.MAX_RULE_PASSES; pass++) {
+      this.recalculateFormulas();
+      let changed = false;
+      this.schema.pages.forEach((page, index) => {
+        const pageVisible = this.isPageVisible(index);
+        (page.sections || []).forEach(section => (section.rows || []).forEach(row => (row.columns || []).forEach(col => {
+          const field = col && col.field;
+          if (!field || field.type === 'header' || field.type === 'paragraph' || !OpenFormRenderer.FIELD_TYPES.includes(field.type)) return;
+          if (!pageVisible || !this.evaluateFieldState(field, section).visible) {
+            if (this.hasNonDefaultValue(field)) {
+              this.clearFieldState(field);
+              changed = true;
+            }
+          } else if (field.type === 'repeater' && this._clearHiddenItemSubFields(field)) {
+            changed = true;
+          }
+        })));
+      });
+      if (!changed) break;
+      cleared = true;
+    }
+    return cleared;
+  }
+
+  /** Whether a field is shown by its page, section and own visibility rules (schema + answers only). */
+  _isFieldShown(field, section, pageIndex) {
+    return this.isPageVisible(pageIndex) && this.evaluateFieldState(field, section).visible;
   }
 
   /** After an answer changed: re-applies page rules, moving off a page that became hidden and refreshing the tabs. */
@@ -2932,8 +2982,8 @@ class OpenFormRenderer {
    * Computes a field's visibility/required/disabled state purely from the schema and
    * this.answers — independent of whatever page is currently rendered in the DOM, and of
    * the fieldVisibilityStates/fieldRequiredStates/fieldDisabledStates caches (which only
-   * ever reflect the currently active page). Single source of truth reused by
-   * evalBusinessRules' relaxation loop (active page) and by validatePage / isFieldActiveInSchema
+   * ever reflect the currently active page). Single source of truth reused by _settleAnswers
+   * (every page), evalBusinessRules (active page) and validatePage / isFieldActiveInSchema
    * (any page, including ones not currently rendered).
    */
   evaluateFieldState(field, section) {
@@ -2974,59 +3024,45 @@ class OpenFormRenderer {
   }
 
   /**
-   * Recomputes visibility/required/disabled state for the active page to a fixed point,
-   * purely in memory (no DOM access here — see applyBusinessRulesToDOM), then applies the
-   * converged state to the DOM in a single pass. Splitting compute from DOM application
-   * avoids redundant DOM reads/writes on every relaxation iteration (up to 10x per keystroke).
+   * Settles the answers on every page (see _settleAnswers), then computes the active page's
+   * visibility/required/disabled state from the settled answers, purely in memory, and only
+   * then applies it to the DOM in a single pass (see applyBusinessRulesToDOM).
    */
   evalBusinessRules() {
     const activePage = this.schema.pages[this.activePageIndex];
     if (!activePage) return;
 
-    let changed = true;
-    let iterations = 0;
-    const maxIterations = 10;
+    this._settleAnswers();
 
-    while (changed && iterations < maxIterations) {
-      changed = false;
-      iterations++;
+    this.fieldVisibilityStates = {};
+    this.fieldRequiredStates = {};
+    this.fieldDisabledStates = {};
+    this.sectionVisibilityStates = {};
 
-      this.fieldVisibilityStates = {};
-      this.fieldRequiredStates = {};
-      this.fieldDisabledStates = {};
-      this.sectionVisibilityStates = {};
+    (activePage.sections || []).forEach(section => {
+      const rules = section.conditionalRules || [];
+      const hasVisibilityRules = rules.some(r => r.targetProperty === 'visibility');
+      this.sectionVisibilityStates[section.sectionId] = hasVisibilityRules
+        ? rules.filter(r => r.targetProperty === 'visibility').some(r => this.isRuleSatisfied(r))
+        : true;
 
-      (activePage.sections || []).forEach(section => {
-        const rules = section.conditionalRules || [];
-        const hasVisibilityRules = rules.some(r => r.targetProperty === 'visibility');
-        this.sectionVisibilityStates[section.sectionId] = hasVisibilityRules
-          ? rules.filter(r => r.targetProperty === 'visibility').some(r => this.isRuleSatisfied(r))
-          : true;
-      });
+      (section.rows || []).forEach(row => (row.columns || []).forEach(col => {
+        if (!col.field) return;
+        const state = this.evaluateFieldState(col.field, section);
+        this.fieldVisibilityStates[col.field.id] = state.visible;
+        this.fieldRequiredStates[col.field.id] = state.required;
+        this.fieldDisabledStates[col.field.id] = state.disabled;
+      }));
+    });
 
-      (activePage.sections || []).forEach(section => {
-        (section.rows || []).forEach(row => {
-          (row.columns || []).forEach(col => {
-            if (!col.field) return;
-            const field = col.field;
-            const state = this.evaluateFieldState(field, section);
-
-            this.fieldVisibilityStates[field.id] = state.visible;
-            this.fieldRequiredStates[field.id] = state.required;
-            this.fieldDisabledStates[field.id] = state.disabled;
-
-            // Clear value if field became invisible — may cascade into another iteration,
-            // since clearing can flip what a dependent rule evaluates to
-            if (!state.visible && field.type !== 'header') {
-              if (this.hasNonDefaultValue(field)) {
-                this.clearFieldState(field);
-                changed = true;
-              }
-            }
-          });
-        });
-      });
-    }
+    // Calculated values are computed in memory (recalculateFormulas): paint them here
+    (activePage.sections || []).forEach(section => (section.rows || []).forEach(row => (row.columns || []).forEach(col => {
+      const field = col.field;
+      if (!field || field.type !== 'number' || !field.isCalculated) return;
+      const inputEl = this._byId('input', field.id);
+      const shown = this._formatNumber(this.answers[field.key]);
+      if (inputEl && inputEl.value !== shown) inputEl.value = shown;
+    })));
 
     this.applyBusinessRulesToDOM(activePage);
 
@@ -3062,19 +3098,8 @@ class OpenFormRenderer {
     // Sub-fields without rules still need their static required/disabled DOM, which is rendered as is
     if (subFields.length === 0) return;
 
-    // Clearing a hidden sub-field can flip a sibling rule, so settle first (bounded, like top level)
-    for (let pass = 0; pass < 5; pass++) {
-      let changed = false;
-      items.forEach((item, itemIndex) => subFields.forEach(subField => {
-        const state = this._withItemScope(field, item, () => this.evaluateFieldState(subField, null));
-        const scoped = this._scopedSubField(field, itemIndex, subField);
-        if (!state.visible && scoped.key in this.answers && this.hasNonDefaultValue(scoped)) {
-          this.clearFieldState(scoped);
-          changed = true;
-        }
-      }));
-      if (!changed) break;
-    }
+    // Newly drawn items (renderRepeaterWidget) are settled here too; usually a no-op
+    this._clearHiddenItemSubFields(field);
 
     items.forEach((item, itemIndex) => {
       subFields.forEach(subField => {
@@ -3092,6 +3117,54 @@ class OpenFormRenderer {
         this._applyStateToWrapper(scoped, state.required, state.disabled || parentDisabled, parentDisabled);
       });
     });
+  }
+
+  /**
+   * Clears, in every item of a repeater, the sub-fields hidden by their own rules (evaluated
+   * against that item, see _withItemScope), until stable. Works on the item objects, so it also
+   * covers repeaters whose page is not drawn: a sub-field without its scoped accessor gets a
+   * temporary one so clearFieldState (onFileRemoved 'hidden', aborted uploads) applies as is.
+   *
+   * @returns {boolean} whether anything was cleared.
+   */
+  _clearHiddenItemSubFields(field) {
+    const items = this.answers[field.key];
+    if (!Array.isArray(items)) return false;
+    const subFields = [];
+    (field.rows || []).forEach(row => (row.columns || []).forEach(col => {
+      if (col && col.field && (col.field.conditionalRules || []).length > 0) subFields.push(col.field);
+    }));
+    if (subFields.length === 0) return false;
+    let cleared = false;
+    for (let pass = 0; pass < OpenFormRenderer.MAX_RULE_PASSES; pass++) {
+      let changed = false;
+      items.forEach((item, itemIndex) => subFields.forEach(subField => {
+        if (!item || typeof item !== 'object') return;
+        const state = this._withItemScope(field, item, () => this.evaluateFieldState(subField, null));
+        if (state.visible) return;
+        const scoped = this._scopedSubField(field, itemIndex, subField);
+        const temporary = !Object.prototype.hasOwnProperty.call(this.answers, scoped.key);
+        if (temporary) {
+          Object.defineProperty(this.answers, scoped.key, {
+            get: () => item[subField.key],
+            set: (val) => { item[subField.key] = val; },
+            configurable: true,
+            enumerable: false
+          });
+        }
+        try {
+          if (this.hasNonDefaultValue(scoped)) {
+            this.clearFieldState(scoped);
+            changed = true;
+          }
+        } finally {
+          if (temporary) delete this.answers[scoped.key];
+        }
+      }));
+      if (!changed) break;
+      cleared = true;
+    }
+    return cleared;
   }
 
   /**
@@ -4205,8 +4278,8 @@ class OpenFormRenderer {
                       if (!col.field) return;
                       const subField = col.field;
                       const scopedId = `${field.id}-${itemIndex}-${subField.id}`;
-                      const scopedKey = `sub-${field.id}-${itemIndex}-${subField.key}`;
-                      const val = this.answers[scopedKey];
+                      // Read from the item itself: the scoped accessor only exists once the item is drawn
+                      const val = item[subField.key];
 
                       // Compute validity from schema/answers regardless of whether this
                       // item is currently rendered in the DOM
@@ -5103,7 +5176,7 @@ class OpenFormRenderer {
               colEl.setAttribute('data-field-id', `${field.id}-${itemIndex}-${subField.id}`);
 
               // 1. Initialize nested answer property if undefined
-              if (!(subField.key in item)) {
+              if (subField.key && !(subField.key in item)) {
                 if (subField.type === 'boolean') {
                   item[subField.key] = subField.defaultValue !== undefined ? subField.defaultValue : false;
                 } else if (subField.type === 'checkbox') {
@@ -5704,7 +5777,8 @@ class OpenFormRenderer {
   }
 
   /**
-   * Recalculates all formulas dynamically using a fixed-point relaxation loop
+   * Recalculates all formulas dynamically using a fixed-point relaxation loop. In memory only:
+   * evalBusinessRules paints the active page's calculated inputs. Hidden calculated fields are skipped.
    */
   recalculateFormulas() {
     if (!this.schema || !this.schema.pages) return;
@@ -5712,28 +5786,25 @@ class OpenFormRenderer {
     let changed = true;
     let iterations = 0;
 
-    while (changed && iterations < 5) {
+    while (changed && iterations < OpenFormRenderer.MAX_RULE_PASSES) {
       changed = false;
       iterations++;
 
-      this.schema.pages.forEach(page => {
+      this.schema.pages.forEach((page, pageIndex) => {
         (page.sections || []).forEach(section => {
           (section.rows || []).forEach(row => {
             row.columns.forEach(col => {
               const field = col.field;
               if (field && field.type === 'number' && field.isCalculated && field.formulaExpression) {
+                // A hidden calculated field keeps its cleared value (null), so formulas and
+                // clearing (_settleAnswers) cannot undo each other
+                if (!this._isFieldShown(field, section, pageIndex)) return;
                 const oldVal = this.answers[field.key];
                 const newVal = this.evaluateFormula(field.formulaExpression);
 
                 if (oldVal !== newVal) {
                   this.answers[field.key] = newVal;
                   changed = true;
-
-                  // Update input value in active DOM
-                  const inputEl = this._byId('input', field.id);
-                  if (inputEl) {
-                    inputEl.value = this._formatNumber(newVal);
-                  }
                 }
               }
             });

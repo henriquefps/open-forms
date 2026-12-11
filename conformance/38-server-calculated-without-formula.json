@@ -1,0 +1,49 @@
+{
+  "name": "server-calculated-without-formula",
+  "description": "Submitted values of calculated fields are always ignored, even without a formulaExpression (the field stays null).",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-calc",
+                      "key": "calc",
+                      "type": "number",
+                      "label": "calc",
+                      "isCalculated": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "calc": 42
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "calc": null
+    }
+  }
+}

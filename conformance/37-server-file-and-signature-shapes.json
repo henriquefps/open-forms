@@ -1,0 +1,174 @@
+{
+  "name": "server-file-and-signature-shapes",
+  "description": "File values: \"\" or an object with a non-empty name (size a non-negative number, type/content/url strings, id string or number, extra keys kept). Signature: any string.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-withContent",
+                      "key": "withContent",
+                      "type": "file",
+                      "label": "withContent"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-reference",
+                      "key": "reference",
+                      "type": "file",
+                      "label": "reference"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-badSize",
+                      "key": "badSize",
+                      "type": "file",
+                      "label": "badSize"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-badUrl",
+                      "key": "badUrl",
+                      "type": "file",
+                      "label": "badUrl"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-sig",
+                      "key": "sig",
+                      "type": "signature",
+                      "label": "sig"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-sigArray",
+                      "key": "sigArray",
+                      "type": "signature",
+                      "label": "sigArray"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "withContent": {
+      "name": "a.png",
+      "size": 3,
+      "type": "image/png",
+      "content": "data:image/png;base64,iVBORw0KGgo="
+    },
+    "reference": {
+      "name": "b.pdf",
+      "size": 1,
+      "type": "application/pdf",
+      "id": 7,
+      "bucket": "x"
+    },
+    "badSize": {
+      "name": "c",
+      "size": -1
+    },
+    "badUrl": {
+      "name": "d",
+      "url": 5
+    },
+    "sig": "data:image/png;base64,iVBORw0KGgo=",
+    "sigArray": [
+      "data:image/png;base64,iVBORw0KGgo="
+    ]
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "badSize",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "badUrl",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "sigArray",
+        "pageIndex": 0,
+        "type": "invalidType"
+      }
+    ],
+    "answers": {
+      "withContent": {
+        "name": "a.png",
+        "size": 3,
+        "type": "image/png",
+        "content": "data:image/png;base64,iVBORw0KGgo="
+      },
+      "reference": {
+        "name": "b.pdf",
+        "size": 1,
+        "type": "application/pdf",
+        "id": 7,
+        "bucket": "x"
+      },
+      "badSize": "",
+      "badUrl": "",
+      "sig": "data:image/png;base64,iVBORw0KGgo=",
+      "sigArray": ""
+    }
+  }
+}

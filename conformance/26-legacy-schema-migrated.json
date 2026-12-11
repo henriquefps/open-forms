@@ -1,0 +1,87 @@
+{
+  "name": "legacy-schema-migrated",
+  "description": "A schemaVersion 1 schema (flat rows, visibilityCondition, repeater fields) is migrated before validation, like the renderer does.",
+  "schema": {
+    "formTitle": "Legacy",
+    "rows": [
+      {
+        "columns": [
+          {
+            "width": 12,
+            "field": {
+              "id": "f1",
+              "key": "pet",
+              "type": "text"
+            }
+          }
+        ]
+      },
+      {
+        "columns": [
+          {
+            "width": 12,
+            "field": {
+              "id": "f2",
+              "key": "petName",
+              "type": "text",
+              "required": true,
+              "visibilityCondition": {
+                "dependentFieldKey": "pet",
+                "operator": "equals",
+                "equalsValue": "dog"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "columns": [
+          {
+            "width": 12,
+            "field": {
+              "id": "f3",
+              "key": "toys",
+              "type": "repeater",
+              "fields": [
+                {
+                  "id": "f4",
+                  "key": "toy",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "pet": "dog",
+    "petName": "",
+    "toys": [
+      {
+        "toy": "ball"
+      }
+    ]
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "petName",
+        "pageIndex": 0,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "pet": "dog",
+      "petName": "",
+      "toys": [
+        {
+          "toy": "ball"
+        }
+      ]
+    }
+  }
+}

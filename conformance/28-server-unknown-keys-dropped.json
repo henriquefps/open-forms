@@ -1,0 +1,103 @@
+{
+  "name": "server-unknown-keys-dropped",
+  "description": "Keys that are not fields are dropped, at top level and inside repeater items; header/paragraph keys too.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "h",
+                      "type": "header",
+                      "label": "H"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-name",
+                      "key": "name",
+                      "type": "text",
+                      "label": "name"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-items",
+                      "key": "items",
+                      "type": "repeater",
+                      "label": "items",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-n",
+                                "key": "n",
+                                "type": "text",
+                                "label": "n"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "name": "a",
+    "isAdmin": true,
+    "__proto__x": 1,
+    "items": [
+      {
+        "n": "x",
+        "price": 0
+      }
+    ]
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "name": "a",
+      "items": [
+        {
+          "n": "x"
+        }
+      ]
+    }
+  }
+}

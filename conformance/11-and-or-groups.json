@@ -1,0 +1,266 @@
+{
+  "name": "and-or-groups",
+  "description": "A rule is satisfied when every andGroup has at least one satisfied condition; a field with several visibility rules is shown when any rule holds; required and disabled rules.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-a",
+                      "key": "a",
+                      "type": "text",
+                      "label": "a"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-b",
+                      "key": "b",
+                      "type": "text",
+                      "label": "b"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-andOr",
+                      "key": "andOr",
+                      "type": "text",
+                      "label": "andOr",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "x"
+                                },
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "y"
+                                }
+                              ]
+                            },
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "b",
+                                  "operator": "equals",
+                                  "equalsValue": "z"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-andFails",
+                      "key": "andFails",
+                      "type": "text",
+                      "label": "andFails",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "y"
+                                }
+                              ]
+                            },
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "b",
+                                  "operator": "equals",
+                                  "equalsValue": "nope"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-anyRule",
+                      "key": "anyRule",
+                      "type": "text",
+                      "label": "anyRule",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "nope"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "b",
+                                  "operator": "equals",
+                                  "equalsValue": "z"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-reqByRule",
+                      "key": "reqByRule",
+                      "type": "text",
+                      "label": "reqByRule",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "required",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "y"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-notReq",
+                      "key": "notReq",
+                      "type": "text",
+                      "label": "notReq",
+                      "required": true,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "required",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "a",
+                                  "operator": "equals",
+                                  "equalsValue": "nope"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "a": "y",
+    "b": "z",
+    "andOr": "v",
+    "andFails": "v",
+    "anyRule": "v",
+    "reqByRule": "",
+    "notReq": ""
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "reqByRule",
+        "pageIndex": 0,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "a": "y",
+      "b": "z",
+      "andOr": "v",
+      "anyRule": "v",
+      "reqByRule": "",
+      "notReq": ""
+    }
+  }
+}

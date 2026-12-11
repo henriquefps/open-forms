@@ -1,0 +1,95 @@
+{
+  "name": "server-invalid-types-hidden-ignored",
+  "description": "Shape errors on a field that ends up hidden or disabled are not reported: it is cleared or left out like any hidden field.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-mode",
+                      "key": "mode",
+                      "type": "text",
+                      "label": "mode"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-hiddenNum",
+                      "key": "hiddenNum",
+                      "type": "number",
+                      "label": "hiddenNum",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "mode",
+                                  "operator": "equals",
+                                  "equalsValue": "show"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-disabledNum",
+                      "key": "disabledNum",
+                      "type": "number",
+                      "label": "disabledNum",
+                      "disabled": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "mode": "hide",
+    "hiddenNum": "abc",
+    "disabledNum": "abc"
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "mode": "hide"
+    }
+  }
+}

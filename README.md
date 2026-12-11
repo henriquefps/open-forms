@@ -14,9 +14,9 @@ OpenForms is a visual form builder (`OpenFormBuilder`) and a form renderer (`Ope
 Load the stylesheet and the scripts from jsDelivr, pinned to a version (`builder.js` is only needed on pages that design forms):
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/openforms.css">
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/builder.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/renderer.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.css">
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/builder.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/renderer.js"></script>
 ```
 
 Design a form:
@@ -77,8 +77,9 @@ Many form suites require a commercial license to embed their visual builder in a
 * **Calculations:** calculated number fields with formulas such as `{price} * {quantity}`.
 * **Files:** by default an upload is stored in the answers as a Base64 data URL. With an `uploadProvider` the file goes to your backend or upload queue (with progress, cancel and retry) and the answer keeps only a small reference.
 * **Drafts:** `getDraft()` / `restoreDraft()`, or built-in saving to local or session storage, with a "Resume your draft?" prompt.
+* **Server-side validation:** `OpenFormValidator.validateSubmission(schema, answers)` (`src/validator.js`, no DOM, no dependencies) re-checks a submission on your server with the renderer's own rules, and returns the answers to store. JSON test vectors let you port it to .NET, Java or Python. See *Server-side validation* in the [Integration Guide](./INTEGRATION_GUIDE.md#8-server-side-validation).
 * **Schema checks:** `validateSchema(schema)` reports unknown field types, duplicate keys, broken rule references and more. Stored schemas carry a `schemaVersion` and older ones are migrated when loaded.
-* **TypeScript:** declarations for both classes and the schema in `src/openforms.d.ts`.
+* **TypeScript:** declarations for the classes and the schema in `src/openforms.d.ts`.
 * **AI:** [AI_SCHEMA_PROMPT.md](./AI_SCHEMA_PROMPT.md) is a system prompt that lets an AI assistant draft a schema from a plain description; check the result with `validateSchema()`.
 * **Languages:** every built-in text is translatable (English, Portuguese and Spanish included), and a form can carry its own translations.
 * **Accessibility:** built to WCAG 2.1 AA guidelines; the renderer is tested with the keyboard and VoiceOver.

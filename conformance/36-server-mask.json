@@ -1,0 +1,136 @@
+{
+  "name": "server-mask",
+  "description": "A masked value must be what the renderer would store for it (re-applying the mask changes nothing): a formatted value for a clean mask, letters in a digit slot, a clean value for a formatted mask.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-cpf",
+                      "key": "cpf",
+                      "type": "text",
+                      "label": "cpf",
+                      "mask": "999.999.999-99"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-code",
+                      "key": "code",
+                      "type": "text",
+                      "label": "code",
+                      "mask": "999"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-phone",
+                      "key": "phone",
+                      "type": "text",
+                      "label": "phone",
+                      "mask": "(99) 9999-9999",
+                      "maskCleanValue": false
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-amount",
+                      "key": "amount",
+                      "type": "number",
+                      "label": "amount",
+                      "mask": "9.999",
+                      "maskCleanValue": false
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-plate",
+                      "key": "plate",
+                      "type": "text",
+                      "label": "plate",
+                      "mask": "aaa-9999",
+                      "maskCleanValue": false
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "cpf": "123.456.789-01",
+    "code": "12a",
+    "phone": "1123456789",
+    "amount": 1.234,
+    "plate": "ABC-1234"
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "cpf",
+        "pageIndex": 0,
+        "type": "mask"
+      },
+      {
+        "key": "code",
+        "pageIndex": 0,
+        "type": "mask"
+      },
+      {
+        "key": "phone",
+        "pageIndex": 0,
+        "type": "mask"
+      }
+    ],
+    "answers": {
+      "cpf": "123.456.789-01",
+      "code": "12a",
+      "phone": "1123456789",
+      "amount": 1.234,
+      "plate": "ABC-1234"
+    }
+  }
+}

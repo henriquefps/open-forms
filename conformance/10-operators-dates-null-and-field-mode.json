@@ -1,0 +1,270 @@
+{
+  "name": "operators-dates-null-and-field-mode",
+  "description": "Ordering is date-aware (\"2026-07-01\" > \"2026-06-30\"); an empty number (null) never satisfies an ordering operator but reads as \"\" for equals; compareMode \"field\" compares with another answer.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-start",
+                      "key": "start",
+                      "type": "date",
+                      "label": "start"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-end",
+                      "key": "end",
+                      "type": "date",
+                      "label": "end"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-empty",
+                      "key": "empty",
+                      "type": "number",
+                      "label": "empty"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-after",
+                      "key": "after",
+                      "type": "text",
+                      "label": "after",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "end",
+                                  "operator": "greaterThan",
+                                  "equalsValue": "2026-06-30"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-nullGt",
+                      "key": "nullGt",
+                      "type": "text",
+                      "label": "nullGt",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "empty",
+                                  "operator": "greaterThan",
+                                  "equalsValue": -1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-nullLt",
+                      "key": "nullLt",
+                      "type": "text",
+                      "label": "nullLt",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "empty",
+                                  "operator": "lessThan",
+                                  "equalsValue": 1
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-nullEqEmpty",
+                      "key": "nullEqEmpty",
+                      "type": "text",
+                      "label": "nullEqEmpty",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "empty",
+                                  "operator": "equals",
+                                  "equalsValue": ""
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r7",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-endAfterStart",
+                      "key": "endAfterStart",
+                      "type": "text",
+                      "label": "endAfterStart",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "end",
+                                  "operator": "greaterThan",
+                                  "compareMode": "field",
+                                  "compareToFieldKey": "start"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r8",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-startAfterEnd",
+                      "key": "startAfterEnd",
+                      "type": "text",
+                      "label": "startAfterEnd",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "start",
+                                  "operator": "greaterThan",
+                                  "compareMode": "field",
+                                  "compareToFieldKey": "end"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "start": "2026-06-30",
+    "end": "2026-07-01",
+    "empty": null,
+    "after": "v",
+    "nullGt": "v",
+    "nullLt": "v",
+    "nullEqEmpty": "v",
+    "endAfterStart": "v",
+    "startAfterEnd": "v"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "start": "2026-06-30",
+      "end": "2026-07-01",
+      "empty": null,
+      "after": "v",
+      "nullEqEmpty": "v",
+      "endAfterStart": "v"
+    }
+  }
+}

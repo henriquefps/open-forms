@@ -1,0 +1,164 @@
+{
+  "name": "server-invalid-types-in-items",
+  "description": "Shape checks inside repeater items: an item that is not an object, a sub-field of the wrong type, a matrix row value of the wrong type (rowKey).",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-items",
+                      "key": "items",
+                      "type": "repeater",
+                      "label": "items",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 6,
+                              "field": {
+                                "id": "f-qty",
+                                "key": "qty",
+                                "type": "number",
+                                "label": "qty"
+                              }
+                            },
+                            {
+                              "width": 6,
+                              "field": {
+                                "id": "f-gift",
+                                "key": "gift",
+                                "type": "boolean",
+                                "label": "gift"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-grid",
+                      "key": "grid",
+                      "type": "matrix",
+                      "label": "grid",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ],
+                      "matrixRows": [
+                        {
+                          "key": "r1",
+                          "label": "R1"
+                        },
+                        {
+                          "key": "r2",
+                          "label": "R2"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "items": [
+      {
+        "qty": "2",
+        "gift": false
+      },
+      "oops",
+      {
+        "qty": "many",
+        "gift": "yes"
+      }
+    ],
+    "grid": {
+      "r1": "a",
+      "r2": true
+    }
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "items",
+        "itemIndex": 1,
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "items",
+        "itemIndex": 2,
+        "subKey": "qty",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "items",
+        "itemIndex": 2,
+        "subKey": "gift",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "grid",
+        "rowKey": "r2",
+        "pageIndex": 0,
+        "type": "invalidType"
+      }
+    ],
+    "answers": {
+      "items": [
+        {
+          "qty": 2,
+          "gift": false
+        },
+        {
+          "qty": null,
+          "gift": false
+        },
+        {
+          "qty": null,
+          "gift": false
+        }
+      ],
+      "grid": {
+        "r1": "a"
+      }
+    }
+  }
+}

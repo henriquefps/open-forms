@@ -1,0 +1,123 @@
+{
+  "name": "cascade-hidden-page",
+  "description": "A field on a hidden page is cleared, and a rule on another page that read it sees the empty value: d is required when x == \"keep\", x sits on a page hidden by gate.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-gate",
+                      "key": "gate",
+                      "type": "text",
+                      "label": "gate"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-d",
+                      "key": "d",
+                      "type": "text",
+                      "label": "d",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "required",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "x",
+                                  "operator": "equals",
+                                  "equalsValue": "keep"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "conditionalRules": [
+          {
+            "targetProperty": "visibility",
+            "andGroups": [
+              {
+                "conditions": [
+                  {
+                    "dependentFieldKey": "gate",
+                    "operator": "equals",
+                    "equalsValue": "open"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-x",
+                      "key": "x",
+                      "type": "text",
+                      "label": "x"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "gate": "closed",
+    "x": "keep",
+    "d": ""
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "gate": "closed",
+      "d": ""
+    }
+  }
+}

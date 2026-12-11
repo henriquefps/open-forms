@@ -1,0 +1,170 @@
+{
+  "name": "cross-field-and-groups",
+  "description": "crossFieldRules with andGroups fire (invalid) when every group holds; errors go to each target on the page that holds it, after that page's field errors. An empty andGroups is inert; a rule with no target on a page is skipped there.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-startDate",
+                      "key": "startDate",
+                      "type": "date",
+                      "label": "startDate"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-endDate",
+                      "key": "endDate",
+                      "type": "date",
+                      "label": "endDate"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-qty",
+                      "key": "qty",
+                      "type": "number",
+                      "label": "qty"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "crossFieldRules": [
+      {
+        "ruleId": "order",
+        "targetFields": [
+          "startDate",
+          "endDate"
+        ],
+        "errorMessage": "End before start",
+        "andGroups": [
+          {
+            "conditions": [
+              {
+                "dependentFieldKey": "endDate",
+                "operator": "lessThan",
+                "compareMode": "field",
+                "compareToFieldKey": "startDate"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ruleId": "inert",
+        "targetFields": [
+          "qty"
+        ],
+        "andGroups": [],
+        "expression": ""
+      },
+      {
+        "ruleId": "qtyMax",
+        "targetFields": [
+          "qty",
+          "startDate"
+        ],
+        "andGroups": [
+          {
+            "conditions": [
+              {
+                "dependentFieldKey": "qty",
+                "operator": "greaterThan",
+                "equalsValue": 5
+              }
+            ]
+          },
+          {
+            "conditions": [
+              {
+                "dependentFieldKey": "startDate",
+                "operator": "notEquals",
+                "equalsValue": ""
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "startDate": "2026-07-10",
+    "endDate": "2026-07-01",
+    "qty": 9
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "startDate",
+        "pageIndex": 0,
+        "type": "crossField"
+      },
+      {
+        "key": "endDate",
+        "pageIndex": 0,
+        "type": "crossField"
+      },
+      {
+        "key": "startDate",
+        "pageIndex": 0,
+        "type": "crossField"
+      },
+      {
+        "key": "qty",
+        "pageIndex": 1,
+        "type": "crossField"
+      }
+    ],
+    "answers": {
+      "startDate": "2026-07-10",
+      "endDate": "2026-07-01",
+      "qty": 9
+    }
+  }
+}

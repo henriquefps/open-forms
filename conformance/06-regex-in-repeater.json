@@ -1,0 +1,97 @@
+{
+  "name": "regex-in-repeater",
+  "description": "validationRegex on a repeater sub-field is checked per item. A header inside the item adds nothing to the item.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-rows",
+                      "key": "rows",
+                      "type": "repeater",
+                      "label": "rows",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-h",
+                                "type": "header",
+                                "label": "Item"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-sku",
+                                "key": "sku",
+                                "type": "text",
+                                "label": "sku",
+                                "validationRegex": "[A-Z]{2}-[0-9]{2}"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "rows": [
+      {
+        "sku": "AB-12"
+      },
+      {
+        "sku": "ab-12"
+      }
+    ]
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "rows",
+        "itemIndex": 1,
+        "subKey": "sku",
+        "pageIndex": 0,
+        "type": "pattern"
+      }
+    ],
+    "answers": {
+      "rows": [
+        {
+          "sku": "AB-12"
+        },
+        {
+          "sku": "ab-12"
+        }
+      ]
+    }
+  }
+}

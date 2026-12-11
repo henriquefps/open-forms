@@ -1,0 +1,93 @@
+{
+  "name": "section-visibility",
+  "description": "A section hidden by its rule: its fields are cleared, not validated (even when required) and left out of the answers.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "P1",
+        "sections": [
+          {
+            "sectionId": "s1",
+            "title": "",
+            "rows": [
+              {
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-more",
+                      "key": "more",
+                      "type": "radio",
+                      "label": "more",
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "YES",
+                          "value": "yes"
+                        },
+                        {
+                          "label": "NO",
+                          "value": "no"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "sectionId": "s2",
+            "title": "More",
+            "conditionalRules": [
+              {
+                "targetProperty": "visibility",
+                "andGroups": [
+                  {
+                    "conditions": [
+                      {
+                        "dependentFieldKey": "more",
+                        "operator": "equals",
+                        "equalsValue": "yes"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "rows": [
+              {
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-detail",
+                      "key": "detail",
+                      "type": "text",
+                      "label": "detail",
+                      "required": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "more": "no",
+    "detail": "stale"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "more": "no"
+    }
+  }
+}

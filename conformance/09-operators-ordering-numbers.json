@@ -1,0 +1,300 @@
+{
+  "name": "operators-ordering-numbers",
+  "description": "greaterThan, greaterThanOrEquals, gte, lessThan, lessThanOrEquals, lte on a number answer; equals compares 10 with \"10\" as strings.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-num",
+                      "key": "num",
+                      "type": "number",
+                      "label": "num"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-gt",
+                      "key": "gt",
+                      "type": "text",
+                      "label": "gt",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "greaterThan",
+                                  "equalsValue": 9
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-gt10",
+                      "key": "gt10",
+                      "type": "text",
+                      "label": "gt10",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "greaterThan",
+                                  "equalsValue": 10
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-ge",
+                      "key": "ge",
+                      "type": "text",
+                      "label": "ge",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "greaterThanOrEquals",
+                                  "equalsValue": 10
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-gteAlias",
+                      "key": "gteAlias",
+                      "type": "text",
+                      "label": "gteAlias",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "gte",
+                                  "equalsValue": 11
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-lt",
+                      "key": "lt",
+                      "type": "text",
+                      "label": "lt",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "lessThan",
+                                  "equalsValue": 11
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-le",
+                      "key": "le",
+                      "type": "text",
+                      "label": "le",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "lessThanOrEquals",
+                                  "equalsValue": 10
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r7",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-lteAlias",
+                      "key": "lteAlias",
+                      "type": "text",
+                      "label": "lteAlias",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "lte",
+                                  "equalsValue": 9
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r8",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-eqStr",
+                      "key": "eqStr",
+                      "type": "text",
+                      "label": "eqStr",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "num",
+                                  "operator": "equals",
+                                  "equalsValue": "10"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "num": 10,
+    "gt": "v",
+    "gt10": "v",
+    "ge": "v",
+    "gteAlias": "v",
+    "lt": "v",
+    "le": "v",
+    "lteAlias": "v",
+    "eqStr": "v"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "num": 10,
+      "gt": "v",
+      "ge": "v",
+      "lt": "v",
+      "le": "v",
+      "eqStr": "v"
+    }
+  }
+}

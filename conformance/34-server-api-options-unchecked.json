@@ -1,0 +1,115 @@
+{
+  "name": "server-api-options-unchecked",
+  "description": "Without apiOptions, values of api fields are only type-checked.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-country",
+                      "key": "country",
+                      "type": "dropdown",
+                      "label": "country",
+                      "optionsType": "api",
+                      "optionsUrl": "countries"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-tags",
+                      "key": "tags",
+                      "type": "checkbox",
+                      "label": "tags",
+                      "optionsType": "api",
+                      "optionsUrl": "tags"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-stops",
+                      "key": "stops",
+                      "type": "repeater",
+                      "label": "stops",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-city",
+                                "key": "city",
+                                "type": "radio",
+                                "label": "city",
+                                "optionsType": "api",
+                                "optionsUrl": "cities"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "country": "XX",
+    "tags": [
+      "t1",
+      "t2"
+    ],
+    "stops": [
+      {
+        "city": "Atlantis"
+      }
+    ]
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "country": "XX",
+      "tags": [
+        "t1",
+        "t2"
+      ],
+      "stops": [
+        {
+          "city": "Atlantis"
+        }
+      ]
+    }
+  }
+}

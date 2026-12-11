@@ -1,0 +1,113 @@
+{
+  "name": "calculated-over-100",
+  "description": "Same form over the limit: the cross-field rule fires on both targets.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-dev",
+                      "key": "dev",
+                      "type": "number",
+                      "label": "dev"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-qa",
+                      "key": "qa",
+                      "type": "number",
+                      "label": "qa"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-share",
+                      "key": "share",
+                      "type": "number",
+                      "label": "share",
+                      "isCalculated": true,
+                      "isVisibleOnForm": false,
+                      "formulaExpression": "{dev} + {qa}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "crossFieldRules": [
+      {
+        "ruleId": "max100",
+        "targetFields": [
+          "dev",
+          "qa"
+        ],
+        "errorMessage": "Over 100",
+        "andGroups": [
+          {
+            "conditions": [
+              {
+                "dependentFieldKey": "share",
+                "operator": "greaterThan",
+                "equalsValue": 100
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "dev": 80,
+    "qa": 30
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "dev",
+        "pageIndex": 0,
+        "type": "crossField"
+      },
+      {
+        "key": "qa",
+        "pageIndex": 0,
+        "type": "crossField"
+      }
+    ],
+    "answers": {
+      "dev": 80,
+      "qa": 30,
+      "share": 110
+    }
+  }
+}

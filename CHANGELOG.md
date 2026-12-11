@@ -4,6 +4,19 @@ All notable changes to OpenForms. Versions follow [semantic versioning](https://
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- `OpenFormValidator` (`src/validator.js`): server-side validation of a submission with the renderer's rules. `OpenFormValidator.validateSubmission(schema, answers, { apiOptions })` returns `{ valid, errors, answers }`: the schema is normalised like the renderer does, hidden fields are cleared to a fixed point, formulas recomputed, and the required, pattern and cross-field checks run, plus server-only checks (`invalidType`, `invalidOption`, `itemCount`, `mask`). Errors are `{ key, type, pageIndex }` (plus `itemIndex`/`subKey`/`rowKey`) with no message, to localise from `type`. `answers` is what `getAnswers()` would return. A missing or broken schema throws a `TypeError`. Disabled fields are not in `getAnswers()`: the host merges its own values for prefilled/disabled fields before validating. Standalone like the other scripts: no DOM, no dependencies, `require()` or a script tag. JSON conformance vectors in `conformance/` for ports to other languages. See "Server-side validation" in the Integration Guide.
+
+### Fixed
+- Repeater sub-fields on a page not drawn yet were reported as `required` even when filled (#29).
+- Repeater items on a page not drawn yet now get their sub-fields' default values on `render()`, as the items of the first page always did, so `getAnswers()`, rules and validation no longer depend on which page was opened (an empty item gave `{}` instead of `{ "name": "" }`).
+- A `header` or `paragraph` inside a repeater no longer adds an `"undefined": ""` entry to each drawn item's answer.
+
+### Changed
+- **Behaviour change:** fields hidden by a field or section rule are now reset on every page, not only on the page being shown, and the reset is repeated until nothing changes (formulas included; a hidden calculated field stays `null`). Before, a field hidden on a page not yet opened kept its stale answer and rules elsewhere still read it; for example a required field shown by that stale answer blocked validation. `onFileRemoved` fires with reason `"hidden"` for such fields too. See "Hidden answers are cleared on every page, until stable" in the Schema Reference.
+
 ## [1.6.0] - 2026-11-06
 
 ### Added

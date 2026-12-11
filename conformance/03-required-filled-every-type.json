@@ -1,0 +1,344 @@
+{
+  "name": "required-filled-every-type",
+  "description": "Every required input type filled with a value of the right shape: valid, answers echoed back.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-text",
+                      "key": "text",
+                      "type": "text",
+                      "label": "text",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-textarea",
+                      "key": "textarea",
+                      "type": "textarea",
+                      "label": "textarea",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-number",
+                      "key": "number",
+                      "type": "number",
+                      "label": "number",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-date",
+                      "key": "date",
+                      "type": "date",
+                      "label": "date",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-boolean",
+                      "key": "boolean",
+                      "type": "boolean",
+                      "label": "boolean",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-dropdown",
+                      "key": "dropdown",
+                      "type": "dropdown",
+                      "label": "dropdown",
+                      "required": true,
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-radio",
+                      "key": "radio",
+                      "type": "radio",
+                      "label": "radio",
+                      "required": true,
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r7",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-checkbox",
+                      "key": "checkbox",
+                      "type": "checkbox",
+                      "label": "checkbox",
+                      "required": true,
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "A",
+                          "value": "a"
+                        },
+                        {
+                          "label": "B",
+                          "value": "b"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r8",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-matrix",
+                      "key": "matrix",
+                      "type": "matrix",
+                      "label": "matrix",
+                      "required": true,
+                      "optionsType": "static",
+                      "options": [
+                        {
+                          "label": "GOOD",
+                          "value": "good"
+                        },
+                        {
+                          "label": "BAD",
+                          "value": "bad"
+                        }
+                      ],
+                      "matrixRows": [
+                        {
+                          "key": "r1",
+                          "label": "R1"
+                        },
+                        {
+                          "key": "r2",
+                          "label": "R2"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r9",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-signature",
+                      "key": "signature",
+                      "type": "signature",
+                      "label": "signature",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r10",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-file",
+                      "key": "file",
+                      "type": "file",
+                      "label": "file",
+                      "required": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r11",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-items",
+                      "key": "items",
+                      "type": "repeater",
+                      "label": "items",
+                      "minItems": 1,
+                      "rows": [
+                        {
+                          "rowId": "sr1",
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-itemName",
+                                "key": "itemName",
+                                "type": "text",
+                                "label": "itemName",
+                                "required": true
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "text": "hi",
+    "textarea": "long\ntext",
+    "number": "42",
+    "date": "2026-06-30",
+    "boolean": true,
+    "dropdown": "a",
+    "radio": "b",
+    "checkbox": [
+      "a",
+      "b"
+    ],
+    "matrix": {
+      "r1": "good",
+      "r2": "bad"
+    },
+    "signature": "data:image/png;base64,iVBORw0KGgo=",
+    "file": {
+      "name": "a.pdf",
+      "size": 10,
+      "type": "application/pdf",
+      "url": "https://example.com/a.pdf",
+      "id": "f1"
+    },
+    "items": [
+      {
+        "itemName": "x"
+      },
+      {
+        "itemName": "y"
+      }
+    ]
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "text": "hi",
+      "textarea": "long\ntext",
+      "number": 42,
+      "date": "2026-06-30",
+      "boolean": true,
+      "dropdown": "a",
+      "radio": "b",
+      "checkbox": [
+        "a",
+        "b"
+      ],
+      "matrix": {
+        "r1": "good",
+        "r2": "bad"
+      },
+      "signature": "data:image/png;base64,iVBORw0KGgo=",
+      "file": {
+        "name": "a.pdf",
+        "size": 10,
+        "type": "application/pdf",
+        "url": "https://example.com/a.pdf",
+        "id": "f1"
+      },
+      "items": [
+        {
+          "itemName": "x"
+        },
+        {
+          "itemName": "y"
+        }
+      ]
+    }
+  }
+}

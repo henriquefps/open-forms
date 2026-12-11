@@ -1,0 +1,236 @@
+{
+  "name": "operators-text",
+  "description": "equals (case-sensitive), notEquals, contains / notContains (case-insensitive) and an unknown operator (never satisfied) on a text answer. Each target is visible only when its condition holds.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-src",
+                      "key": "src",
+                      "type": "text",
+                      "label": "src"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-eq",
+                      "key": "eq",
+                      "type": "text",
+                      "label": "eq",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "equals",
+                                  "equalsValue": "Hello"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-eqCase",
+                      "key": "eqCase",
+                      "type": "text",
+                      "label": "eqCase",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "equals",
+                                  "equalsValue": "hello"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-neq",
+                      "key": "neq",
+                      "type": "text",
+                      "label": "neq",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "notEquals",
+                                  "equalsValue": "x"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-has",
+                      "key": "has",
+                      "type": "text",
+                      "label": "has",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "contains",
+                                  "equalsValue": "ELL"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-hasNot",
+                      "key": "hasNot",
+                      "type": "text",
+                      "label": "hasNot",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "notContains",
+                                  "equalsValue": "ell"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-unknownOp",
+                      "key": "unknownOp",
+                      "type": "text",
+                      "label": "unknownOp",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "src",
+                                  "operator": "startsWith",
+                                  "equalsValue": "H"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "src": "Hello",
+    "eq": "v",
+    "eqCase": "v",
+    "neq": "v",
+    "has": "v",
+    "hasNot": "v",
+    "unknownOp": "v"
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "src": "Hello",
+      "eq": "v",
+      "neq": "v",
+      "has": "v"
+    }
+  }
+}

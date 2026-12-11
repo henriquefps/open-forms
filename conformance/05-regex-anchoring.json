@@ -1,0 +1,105 @@
+{
+  "name": "regex-anchoring",
+  "description": "validationRegex is a full match: an unanchored pattern is wrapped in ^(?:...)$, a pattern that already starts with ^ and ends with $ is used as is; empty values are not pattern-checked.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-zip",
+                      "key": "zip",
+                      "type": "text",
+                      "label": "zip",
+                      "validationRegex": "[0-9]{3}"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-zipOk",
+                      "key": "zipOk",
+                      "type": "text",
+                      "label": "zipOk",
+                      "validationRegex": "[0-9]{3}"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-code",
+                      "key": "code",
+                      "type": "text",
+                      "label": "code",
+                      "validationRegex": "^A|B$"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-empty",
+                      "key": "empty",
+                      "type": "text",
+                      "label": "empty",
+                      "validationRegex": "[0-9]+"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "zip": "1234",
+    "zipOk": "123",
+    "code": "AB",
+    "empty": ""
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "zip",
+        "pageIndex": 0,
+        "type": "pattern"
+      }
+    ],
+    "answers": {
+      "zip": "1234",
+      "zipOk": "123",
+      "code": "AB",
+      "empty": ""
+    }
+  }
+}

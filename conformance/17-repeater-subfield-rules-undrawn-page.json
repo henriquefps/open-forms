@@ -1,0 +1,203 @@
+{
+  "name": "repeater-subfield-rules-undrawn-page",
+  "description": "Sub-field rules are evaluated per item, also for a repeater on a page that is not the first one: reason is shown and required when the item answer is \"other\"; in the second item it is hidden, cleared and left out.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-intro",
+                      "key": "intro",
+                      "type": "text",
+                      "label": "intro"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "pageId": "p2",
+        "title": "p2",
+        "sections": [
+          {
+            "sectionId": "p2-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p2-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-people",
+                      "key": "people",
+                      "type": "repeater",
+                      "label": "people",
+                      "minItems": 0,
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 6,
+                              "field": {
+                                "id": "f-kind",
+                                "key": "kind",
+                                "type": "radio",
+                                "label": "kind",
+                                "optionsType": "static",
+                                "options": [
+                                  {
+                                    "label": "STAFF",
+                                    "value": "staff"
+                                  },
+                                  {
+                                    "label": "OTHER",
+                                    "value": "other"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "width": 6,
+                              "field": {
+                                "id": "f-reason",
+                                "key": "reason",
+                                "type": "text",
+                                "label": "reason",
+                                "conditionalRules": [
+                                  {
+                                    "targetProperty": "visibility",
+                                    "andGroups": [
+                                      {
+                                        "conditions": [
+                                          {
+                                            "dependentFieldKey": "kind",
+                                            "operator": "equals",
+                                            "equalsValue": "other"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "targetProperty": "required",
+                                    "andGroups": [
+                                      {
+                                        "conditions": [
+                                          {
+                                            "dependentFieldKey": "kind",
+                                            "operator": "equals",
+                                            "equalsValue": "other"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-age",
+                                "key": "age",
+                                "type": "number",
+                                "label": "age",
+                                "conditionalRules": [
+                                  {
+                                    "targetProperty": "disabled",
+                                    "andGroups": [
+                                      {
+                                        "conditions": [
+                                          {
+                                            "dependentFieldKey": "kind",
+                                            "operator": "equals",
+                                            "equalsValue": "staff"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "intro": "x",
+    "people": [
+      {
+        "kind": "other",
+        "reason": ""
+      },
+      {
+        "kind": "staff",
+        "reason": "stale",
+        "age": "30"
+      },
+      {}
+    ]
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "people",
+        "itemIndex": 0,
+        "subKey": "reason",
+        "pageIndex": 1,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "intro": "x",
+      "people": [
+        {
+          "kind": "other",
+          "reason": "",
+          "age": null
+        },
+        {
+          "kind": "staff"
+        },
+        {
+          "kind": "",
+          "age": null
+        }
+      ]
+    }
+  }
+}

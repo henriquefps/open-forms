@@ -1,0 +1,63 @@
+{
+  "name": "self-dependent-rule-ends-empty",
+  "description": "A calculated field hidden by a rule on its own value never settles (computed 5, hidden, cleared, shown again...): the loop stops at the cap of 10 passes after a reset, so it ends null.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-loop",
+                      "key": "loop",
+                      "type": "number",
+                      "label": "loop",
+                      "isCalculated": true,
+                      "formulaExpression": "5",
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "loop",
+                                  "operator": "notEquals",
+                                  "equalsValue": 5
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {},
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "loop": null
+    }
+  }
+}

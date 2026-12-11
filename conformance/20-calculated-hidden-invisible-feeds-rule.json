@@ -1,0 +1,119 @@
+{
+  "name": "calculated-hidden-invisible-feeds-rule",
+  "description": "A calculated field with isVisibleOnForm false still computes and feeds a cross-field rule; division by zero gives 0.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-dev",
+                      "key": "dev",
+                      "type": "number",
+                      "label": "dev"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-qa",
+                      "key": "qa",
+                      "type": "number",
+                      "label": "qa"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-share",
+                      "key": "share",
+                      "type": "number",
+                      "label": "share",
+                      "isCalculated": true,
+                      "isVisibleOnForm": false,
+                      "formulaExpression": "{dev} + {qa}"
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-ratio",
+                      "key": "ratio",
+                      "type": "number",
+                      "label": "ratio",
+                      "isCalculated": true,
+                      "formulaExpression": "{dev} / {qa}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "crossFieldRules": [
+      {
+        "ruleId": "max100",
+        "targetFields": [
+          "dev",
+          "qa"
+        ],
+        "errorMessage": "Over 100",
+        "andGroups": [
+          {
+            "conditions": [
+              {
+                "dependentFieldKey": "share",
+                "operator": "greaterThan",
+                "equalsValue": 100
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "dev": 80,
+    "qa": 0
+  },
+  "expected": {
+    "valid": true,
+    "errors": [],
+    "answers": {
+      "dev": 80,
+      "qa": 0,
+      "share": 80,
+      "ratio": 0
+    }
+  }
+}

@@ -1,13 +1,13 @@
 /**
- * Type declarations for OpenForms (OpenFormBuilder / OpenFormRenderer).
+ * Type declarations for OpenForms (OpenFormBuilder / OpenFormRenderer / OpenFormValidator).
  *
  * Load with a plain <script> tag (the classes become globals) or `require()` / `import` them
  * from a bundler. Reference this file from TypeScript with, for example:
  *
  *   /// <reference types="./openforms" />          (local copy next to your sources)
- *   /// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.6.0/src/openforms.d.ts" />
+ *   /// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.d.ts" />
  *
- * Hand-written to match src/builder.js and src/renderer.js; SCHEMA_REFERENCE.md is the
+ * Hand-written to match src/builder.js, src/renderer.js and src/validator.js; SCHEMA_REFERENCE.md is the
  * prose reference for the schema.
  */
 
@@ -473,9 +473,78 @@ export class OpenFormBuilder {
   destroy(): void;
 }
 
+// ---------------------------------------------------------------------------
+// Server-side validator (src/validator.js)
+// ---------------------------------------------------------------------------
+
+/**
+ * Error types of `OpenFormValidator.validateSubmission`: the renderer's `required`, `pattern` and
+ * `crossField`, plus the server-only `invalidType` (value shape), `invalidOption` (not one of the
+ * field's options), `itemCount` (repeater length outside minItems..maxItems) and `mask` (not what
+ * the renderer stores for the field's mask).
+ */
+export type SubmissionErrorType = 'required' | 'pattern' | 'crossField' | 'invalidType' | 'invalidOption' | 'itemCount' | 'mask';
+
+/** One problem in a submission. No message: localise from `type`. */
+export interface SubmissionError {
+  /** Field key (the repeater's key for an error inside an item). */
+  key: string;
+  type: SubmissionErrorType;
+  /** Absolute index of the page holding the field. */
+  pageIndex: number;
+  /** Repeater item, for errors inside an item. */
+  itemIndex?: number;
+  /** Sub-field key inside the item (absent when the item itself is not an object). */
+  subKey?: string;
+  /** Matrix row, for a row whose value is of the wrong type or not an option. */
+  rowKey?: string;
+}
+
+export interface SubmissionValidationResult {
+  valid: boolean;
+  errors: SubmissionError[];
+  /** What the renderer's getAnswers() returns for the settled answers (visible, enabled fields only). */
+  answers: FormAnswers;
+}
+
+export interface ValidateSubmissionOptions {
+  /** Options already resolved by the host for `optionsType: 'api'` fields, by field key (sub-field key inside a repeater). */
+  apiOptions?: Record<string, Array<{ value: unknown; label?: string }>>;
+}
+
+/** Re-checks a submission on the server with the renderer's rules. Pure and synchronous, no DOM. */
+export class OpenFormValidator {
+  static readonly VERSION: string;
+  static readonly SCHEMA_VERSION: number;
+  static readonly MAX_RULE_PASSES: number;
+  static readonly FIELD_TYPES: FieldType[];
+  static readonly ERROR_TYPES: SubmissionErrorType[];
+
+  /**
+   * `answers` is untrusted: anything but a plain object counts as `{}`. Inputs are not modified.
+   * Merge your own values for prefilled/disabled fields over `answers` first (they are not in getAnswers()).
+   * @throws TypeError when `schema` is not an object with a non-empty `pages` array (or legacy `rows`).
+   */
+  static validateSubmission(schema: FormSchema | null, answers: unknown, options?: ValidateSubmissionOptions): SubmissionValidationResult;
+  /** A normalised deep copy, exactly as the renderer normalises (migrations, defaults). */
+  static normalizeSchema(schema: unknown): FormSchema;
+  /** The CSP-safe evaluator used for formulas and legacy expression rules. Throws on invalid syntax. */
+  static evaluateExpression(source: string): unknown;
+  /** The value the renderer stores when `value` is typed into a masked text/number field. */
+  static maskedValue(field: Field, value: unknown): unknown;
+  static applyMask(value: string, mask: string): string;
+  static getCleanValue(value: string, mask: string): string;
+  /** A `number` answer as the renderer stores it (number, or null when empty). */
+  static toNumberAnswer(value: unknown): number | null | unknown;
+  static hasFileAnswer(value: unknown): boolean;
+  static hasSignatureAnswer(value: unknown): boolean;
+  static deepClone<T>(value: T): T;
+}
+
 declare global {
   interface Window {
     OpenFormRenderer?: typeof OpenFormRenderer;
     OpenFormBuilder?: typeof OpenFormBuilder;
+    OpenFormValidator?: typeof OpenFormValidator;
   }
 }
