@@ -59,6 +59,7 @@ This is the complete reference for `FormSchemaJSON`, the plain JSON object that 
 | `invalid-width` | error | A column `width` that is not an integer from 1 to 12 |
 | `invalid-pages` / `invalid-rows` / `invalid-rules` | error | `pages`, `rows` or `conditionalRules`/`crossFieldRules` is not an array |
 | `page-rule-self-reference` / `page-rule-forward-reference` | warning | A page rule depends on a field on the same page / on a later page (section 5, page branching) |
+| `invalid-max-files` / `invalid-signature-mode` | error | `maxFiles` is not an integer of 1 or more / `signatureMode` is not `"draw"` or `"type"` |
 | `missing-options-url` | warning | `optionsType: "api"` without `optionsUrl` |
 | `newer-schema-version` / `invalid-schema-version` | warning | `schemaVersion` is newer than supported / not a positive integer |
 
@@ -122,6 +123,7 @@ There is no `colId` property on Column — that was a documentation error carrie
 | `label` | `string` | Field label |
 | `required` | `boolean` | Blocks submission if empty. Not present on `header`/`paragraph` |
 | `disabled` | `boolean` | Static disabled state, optional (independent from rule-driven disabling — see section 5) |
+| `requiredMessage` | `string` | Optional. Shown when the field is required and empty, instead of the built-in "This field is required." Works on any input field, also inside a repeater (a `repeater` itself has no required check). `errorMessage` is the text for a failed `validationRegex` |
 | `conditionalRules` | `Rule[]` | Visibility/required/disabled rules driven by other fields' answers (see section 5) |
 
 ### Field Types Reference
@@ -141,7 +143,7 @@ There is no `colId` property on Column — that was a documentation error carrie
 | `matrix` | Question grid (one selection per row) | `{ [rowKey]: string }` |
 | `repeater` | Repeatable list of sub-fields | `Array<{ [subFieldKey]: any }>` — one object per item |
 | `signature` | Canvas signature pad | `string` — base64 PNG data URL |
-| `file` | File upload | Without an `uploadProvider`: `{ name: string, size: number, type: string, content: string }` — `content` is a base64 data URL (kept in memory and in the submit payload). With an `uploadProvider`: the **FileReference** the host returned, `{ name, size, type, url?, id?, ...extra }`, with no `content`. Never a raw browser `File` object. Empty: `""` |
+| `file` | File upload | Without an `uploadProvider`: `{ name: string, size: number, type: string, content: string }` — `content` is a base64 data URL (kept in memory and in the submit payload). With an `uploadProvider`: the **FileReference** the host returned, `{ name, size, type, url?, id?, ...extra }`, with no `content`. Never a raw browser `File` object. Empty: `""`. With `multiple: true`: an array of those objects, empty `[]` |
 
 ### Type-specific properties
 
@@ -155,8 +157,8 @@ There is no `colId` property on Column — that was a documentation error carrie
 | `dropdown` / `radio` / `checkbox` | `optionsType` (`"static"` \| `"api"`), `options` (`Array<{label, value}>`, when static), `optionsUrl` (`string`, when `api` — an identifier handed to your `optionsProvider`; the renderer never fetches it itself, see section 8) |
 | `matrix` | `matrixRows` (`Array<{key, label}>`), plus the same `optionsType`/`options`/`optionsUrl` as above (shared across every row) |
 | `repeater` | `minItems`, `maxItems` (`integer`), `addButtonLabel` (`string`), `rows` (`Row[]` — the sub-field layout repeated per item; only `text`/`textarea`/`number`/`date`/`boolean`/`dropdown`/`radio`/`checkbox`/`signature`/`file` (and the static `header`/`paragraph`) are supported inside a repeater; a `repeater` or a `matrix` inside a repeater is **not** supported, and the builder blocks dropping one there) |
-| `signature` | *(no extra properties)* |
-| `file` | `acceptedTypes` (`string`, comma-separated extensions/MIME patterns such as `.pdf,image/*`, default `.pdf,.docx,image/*`; enforced by the file picker and also for dragged-and-dropped files), `useNativeCamera` (`boolean`, Cordova/Capacitor), `nativeCameraSource` (`"camera"` \| `"photos"` \| `"prompt"`: camera only, photo library only, or ask each time; default `"camera"`), `capture` (`"picker"` \| `"camera"` \| `"host"`; default `"picker"`: the file picker. `"camera"` adds the standard `capture="environment"` attribute to the input so mobile browsers open the camera; `"host"` has the host app capture the file through the renderer's `captureProvider` (see the Integration Guide) and keeps only the returned reference in the answer; without a `captureProvider` the picker is used. Any other value, or `capture` on a non-`file` field, is a `validateSchema` error `invalid-capture`), `maxFileSizeMB` (`number`, default `5`), `fileRequirementsText` (`string`, optional override of the default hint text) |
+| `signature` | `signatureMode` (`"draw"` \| `"type"`, default `"draw"`: which mode opens first; the user can switch. Any other value is a `validateSchema` error `invalid-signature-mode`) |
+| `file` | `acceptedTypes` (`string`, comma-separated extensions/MIME patterns such as `.pdf,image/*`, default `.pdf,.docx,image/*`; enforced by the file picker and also for dragged-and-dropped files), `useNativeCamera` (`boolean`, Cordova/Capacitor), `nativeCameraSource` (`"camera"` \| `"photos"` \| `"prompt"`: camera only, photo library only, or ask each time; default `"camera"`), `capture` (`"picker"` \| `"camera"` \| `"host"`; default `"picker"`: the file picker. `"camera"` adds the standard `capture="environment"` attribute to the input so mobile browsers open the camera; `"host"` has the host app capture the file through the renderer's `captureProvider` (see the Integration Guide) and keeps only the returned reference in the answer; without a `captureProvider` the picker is used. Any other value, or `capture` on a non-`file` field, is a `validateSchema` error `invalid-capture`), `maxFileSizeMB` (`number`, default `5`, per file), `multiple` (`boolean`, default `false`: the question takes several files and its answer is an array; a record stored with a single file is read as a list of one), `maxFiles` (`integer` of 1 or more, only with `multiple`, no limit when absent; anything else is a `validateSchema` error `invalid-max-files`), `fileRequirementsText` (`string`, optional override of the default hint text) |
 
 ---
 
@@ -265,7 +267,7 @@ Used on **Field** objects (any `targetProperty`), **Section** objects and **Page
 
 ### Hidden answers are cleared on every page, until stable
 
-A field hidden by a rule loses its answer: it is **reset** to its empty value (`""`, `null` for `number`, the `defaultValue` or `false` for `boolean`, `minItems` empty items for `repeater`, empty cells for `matrix`) and an uploaded file reference is reported through `onFileRemoved` with reason `"hidden"`. This applies on **every page, drawn or not**, and is repeated until nothing changes, on `render()`, `restoreDraft()`, `setValue()` and every answer change. One pass, in this order:
+A field hidden by a rule loses its answer: it is **reset** to its empty value (`""`, `null` for `number`, the `defaultValue` or `false` for `boolean`, `minItems` empty items for `repeater`, empty cells for `matrix`, `[]` for a `file` with `multiple`) and an uploaded file reference is reported through `onFileRemoved` with reason `"hidden"`. This applies on **every page, drawn or not**, and is repeated until nothing changes, on `render()`, `restoreDraft()`, `setValue()` and every answer change. One pass, in this order:
 
 1. **Formulas:** calculated `number` fields are recalculated from the current answers. A calculated field that is hidden is **not** recalculated: it keeps its cleared value, `null`.
 2. **Pages, sections, fields:** for every page, if the page is hidden by its rules, every field on it is reset; otherwise every field hidden by its own or its section's visibility rules is reset.
@@ -370,7 +372,7 @@ Legacy cross-field `expression` rules use the same grammar plus `&&`, `||` (and 
 
 Translations are keyed by locale, then by category (`form`, `pages`, `sections`, `fields`, `crossFieldRules`), then by the relevant `pageId`/`sectionId`/field `key`/`ruleId`. Structural properties (database keys, field `type`, operators, target field keys, formula expressions) are **not** translatable by design — only display text (labels, titles, placeholders, error messages, option labels) is. Switch locales at runtime with `renderer.setLocale('pt-BR')`.
 
-A rule's `errorMessage` is translated under `crossFieldRules[ruleId].errorMessage`, and a text field's `errorMessage` (the message for a failed `validationRegex`) under `fields[key].errorMessage`. Without a translation the schema's own message is shown; a rule without any `errorMessage` shows the built-in, translated `crossFieldDefaultError` ("Invalid field combination."). The renderer's own UI texts (buttons, "Yes / No", "Add Item", upload hints, ...) are separate: they come from the built-in dictionaries (English, pt-BR, es-ES) and can be overridden with the `translations` constructor option — see `docs/renderer-translations.json` for every key.
+A rule's `errorMessage` is translated under `crossFieldRules[ruleId].errorMessage`, and a text field's `errorMessage` (the message for a failed `validationRegex`) under `fields[key].errorMessage`. A field's `requiredMessage` is translated under `fields[key].requiredMessage`. Without a translation the schema's own message is shown; a rule without any `errorMessage` shows the built-in, translated `crossFieldDefaultError` ("Invalid field combination."). The renderer's own UI texts (buttons, "Yes / No", "Add Item", upload hints, ...) are separate: they come from the built-in dictionaries (English, pt-BR, es-ES) and can be overridden with the `translations` constructor option — see `docs/renderer-translations.json` for every key.
 
 `translations[locale].fields` is keyed by plain field `key`. A repeater sub-field may reuse a top-level key (keys are unique per scope, see `duplicate-key` in section 1), in which case both fields share that translation entry.
 
@@ -392,14 +394,20 @@ const renderer = new OpenFormRenderer({
   optionsProvider,      // optional, (field, { locale, readOnly }) => Promise<Array<{label, value}>>
   uploadProvider,       // optional, (file, { field, locale, signal, onProgress }) => Promise<FileReference>
   captureProvider,      // optional, (field, { locale, signal, onProgress }) => Promise<FileReference>, for file fields with capture: 'host'
-  onFileRemoved,        // optional, (reference, { field }) => void, a provider-uploaded file was deleted
+  onFileRemoved,        // optional, (reference, { field, reason, index }) => void, a provider-uploaded file was deleted
+  onBeforeFileRemove,   // optional, (file, { field, index }) => boolean | Promise<boolean>, false keeps the file the user is deleting
   handwritingFontUrl,   // optional, stylesheet URL for typed signatures (no external request without it)
   idPrefix,             // optional, prefix for every generated DOM id (default: unique 'ofr<N>-')
   onDraftChange,        // optional, (draft) => void, debounced after a real change
   draftDebounceMs,      // optional, default 800
   draftStorage,         // optional, 'local' | 'session' | { get(key), set(key, value), remove(key) }
   draftKey,             // optional, storage key (default derived from formId or formTitle + schemaVersion)
-  resumeDraft           // optional, 'ask' (default) | 'auto' | 'never'
+  resumeDraft,          // optional, 'ask' (default) | 'auto' | 'never'
+  onDraftRestored,      // optional, (draft) => void, after a draft was restored
+  showNavigation,       // optional, false hides the Previous/Next/Submit bar, and Enter no longer submits (default true)
+  onNavigationChange,   // optional, ({ pageIndex, isFirstPage, isLastPage, reason }) => void, for your own buttons
+  validateOn,           // optional, 'submit' (default) | 'blur' | 'change'
+  onMessage             // optional, (text, type, context) => void, replaces the toasts; type: 'error' | 'success'
 });
 
 renderer.render(schemaJSON, answers, readOnly);
@@ -407,11 +415,15 @@ renderer.render(schemaJSON, answers, readOnly);
 // answers:    object | null  — pre-fill existing answers (copied, never modified)
 // readOnly:   boolean        — locks all fields, hides the submit button
 
-renderer.validate({ showErrors }); // { valid, errors: [{ key, message, pageIndex, type }] }, no toasts
+renderer.validate({ page, key, showErrors }); // all optional; { valid, errors: [{ key, message, pageIndex, type }] }, no toasts
 renderer.submit();             // same as the submit button; Promise<{ submitted, answers?, errors, error? }>
 renderer.getAnswers();         // deep copy of what a submit would send (visible + enabled fields)
 renderer.setValue(key, value); // sets an answer as if typed: DOM, formulas, rules, onFieldChange
-renderer.goToPage(index);      // true if shown; forward moves need the pages in between to be valid; false for a page hidden by a page rule
+renderer.goToPage(index);      // true if shown; forward moves need the pages in between to be valid (else the first wrong one opens); false for a page hidden by a page rule
+renderer.next();               // same as the Next button; false when blocked or on the last page
+renderer.previous();           // same as the Previous button
+renderer.isFirstPage();        // / isLastPage(): position among the visible pages
+renderer.focusField(key);      // focuses a visible field, opening its page if needed
 renderer.getVisiblePages();    // absolute indices of the pages not hidden by a page rule
 renderer.setLocale('pt-BR');   // switches locale reactively, keeps current answers
 renderer.print({ title });     // client-side printout / "Save as PDF" through the browser's Print dialog
@@ -425,7 +437,7 @@ renderer.destroy();            // unmounts; removes window listeners, observers,
 OpenFormRenderer.escapeHtml(s); // static helper used for every string the renderer puts in HTML
 ```
 
-All callbacks receive copies. `onSubmit` may return a promise: the submit button stays disabled until it settles, the success toast waits for it, and a rejection shows the translated `submitErrorToast` and keeps the form editable. See the Integration Guide, section 2, for details on each method and callback.
+All callbacks receive copies. `onSubmit` may return a promise: the submit button stays disabled until it settles, the success toast waits for it, and a rejection shows its text when it is a string (the translated `submitErrorToast` otherwise) and keeps the form editable. See the Integration Guide, section 2, for details on each method and callback.
 
 There is no separate `loadSchema()`/`setAnswers()`/`setReadOnly()` on the renderer — all three are parameters of the single `render()` call. Calling `render()` again with a new schema/answers/readOnly combination re-renders in place. Each call drops per-record state from the previous one (attachments, signature pads, loaded API options); passing `answers` also returns to the first page, while `render(schema)` with no answers keeps the current answers and page (useful for live preview refreshes).
 

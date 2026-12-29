@@ -1,0 +1,474 @@
+{
+  "name": "file-multiple",
+  "description": "File fields with multiple: the answer is an array, [] when empty; a single stored file becomes the only entry; required needs one file; more files than maxFiles is itemCount, also in repeater items; a hidden field is cleared to [].",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-full",
+                      "key": "full",
+                      "type": "file",
+                      "label": "full",
+                      "multiple": true,
+                      "maxFiles": 2
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-noLimit",
+                      "key": "noLimit",
+                      "type": "file",
+                      "label": "noLimit",
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-over",
+                      "key": "over",
+                      "type": "file",
+                      "label": "over",
+                      "multiple": true,
+                      "maxFiles": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-needed",
+                      "key": "needed",
+                      "type": "file",
+                      "label": "needed",
+                      "required": true,
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r4",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-neededText",
+                      "key": "neededText",
+                      "type": "file",
+                      "label": "neededText",
+                      "required": true,
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r5",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-fromSingle",
+                      "key": "fromSingle",
+                      "type": "file",
+                      "label": "fromSingle",
+                      "required": true,
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r6",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-absent",
+                      "key": "absent",
+                      "type": "file",
+                      "label": "absent",
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r7",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-hidden",
+                      "key": "hidden",
+                      "type": "file",
+                      "label": "hidden",
+                      "multiple": true,
+                      "maxFiles": 1,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "visibility",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "nothing",
+                                  "operator": "equals",
+                                  "equalsValue": "x"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r8",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-readsHidden",
+                      "key": "readsHidden",
+                      "type": "text",
+                      "label": "readsHidden",
+                      "required": false,
+                      "conditionalRules": [
+                        {
+                          "targetProperty": "required",
+                          "andGroups": [
+                            {
+                              "conditions": [
+                                {
+                                  "dependentFieldKey": "hidden",
+                                  "operator": "equals",
+                                  "equalsValue": ""
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r9",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-rep",
+                      "key": "rep",
+                      "type": "repeater",
+                      "label": "rep",
+                      "rows": [
+                        {
+                          "columns": [
+                            {
+                              "width": 12,
+                              "field": {
+                                "id": "f-docs",
+                                "key": "docs",
+                                "type": "file",
+                                "label": "docs",
+                                "required": true,
+                                "multiple": true,
+                                "maxFiles": 1
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "full": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      },
+      {
+        "name": "b.pdf",
+        "size": 4,
+        "type": "application/pdf",
+        "content": "data:application/pdf;base64,AAAA"
+      }
+    ],
+    "noLimit": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      },
+      {
+        "name": "b.pdf",
+        "size": 4,
+        "type": "application/pdf",
+        "content": "data:application/pdf;base64,AAAA"
+      },
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      }
+    ],
+    "over": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      },
+      {
+        "name": "b.pdf",
+        "size": 4,
+        "type": "application/pdf",
+        "content": "data:application/pdf;base64,AAAA"
+      }
+    ],
+    "needed": [],
+    "neededText": "",
+    "fromSingle": {
+      "name": "b.pdf",
+      "size": 4,
+      "type": "application/pdf",
+      "content": "data:application/pdf;base64,AAAA"
+    },
+    "hidden": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      },
+      {
+        "name": "b.pdf",
+        "size": 4,
+        "type": "application/pdf",
+        "content": "data:application/pdf;base64,AAAA"
+      }
+    ],
+    "rep": [
+      {
+        "docs": [
+          {
+            "name": "a.jpg",
+            "size": 3,
+            "type": "image/jpeg",
+            "id": 1
+          },
+          {
+            "name": "b.pdf",
+            "size": 4,
+            "type": "application/pdf",
+            "content": "data:application/pdf;base64,AAAA"
+          }
+        ]
+      },
+      {
+        "docs": []
+      },
+      {
+        "docs": [
+          {
+            "name": "a.jpg",
+            "size": 3,
+            "type": "image/jpeg",
+            "id": 1
+          }
+        ]
+      },
+      {}
+    ]
+  },
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "over",
+        "pageIndex": 0,
+        "type": "itemCount"
+      },
+      {
+        "key": "needed",
+        "pageIndex": 0,
+        "type": "required"
+      },
+      {
+        "key": "neededText",
+        "pageIndex": 0,
+        "type": "required"
+      },
+      {
+        "key": "readsHidden",
+        "pageIndex": 0,
+        "type": "required"
+      },
+      {
+        "key": "rep",
+        "itemIndex": 0,
+        "subKey": "docs",
+        "pageIndex": 0,
+        "type": "itemCount"
+      },
+      {
+        "key": "rep",
+        "itemIndex": 1,
+        "subKey": "docs",
+        "pageIndex": 0,
+        "type": "required"
+      },
+      {
+        "key": "rep",
+        "itemIndex": 3,
+        "subKey": "docs",
+        "pageIndex": 0,
+        "type": "required"
+      }
+    ],
+    "answers": {
+      "full": [
+        {
+          "name": "a.jpg",
+          "size": 3,
+          "type": "image/jpeg",
+          "id": 1
+        },
+        {
+          "name": "b.pdf",
+          "size": 4,
+          "type": "application/pdf",
+          "content": "data:application/pdf;base64,AAAA"
+        }
+      ],
+      "noLimit": [
+        {
+          "name": "a.jpg",
+          "size": 3,
+          "type": "image/jpeg",
+          "id": 1
+        },
+        {
+          "name": "b.pdf",
+          "size": 4,
+          "type": "application/pdf",
+          "content": "data:application/pdf;base64,AAAA"
+        },
+        {
+          "name": "a.jpg",
+          "size": 3,
+          "type": "image/jpeg",
+          "id": 1
+        }
+      ],
+      "over": [
+        {
+          "name": "a.jpg",
+          "size": 3,
+          "type": "image/jpeg",
+          "id": 1
+        },
+        {
+          "name": "b.pdf",
+          "size": 4,
+          "type": "application/pdf",
+          "content": "data:application/pdf;base64,AAAA"
+        }
+      ],
+      "needed": [],
+      "neededText": [],
+      "fromSingle": [
+        {
+          "name": "b.pdf",
+          "size": 4,
+          "type": "application/pdf",
+          "content": "data:application/pdf;base64,AAAA"
+        }
+      ],
+      "absent": [],
+      "readsHidden": "",
+      "rep": [
+        {
+          "docs": [
+            {
+              "name": "a.jpg",
+              "size": 3,
+              "type": "image/jpeg",
+              "id": 1
+            },
+            {
+              "name": "b.pdf",
+              "size": 4,
+              "type": "application/pdf",
+              "content": "data:application/pdf;base64,AAAA"
+            }
+          ]
+        },
+        {
+          "docs": []
+        },
+        {
+          "docs": [
+            {
+              "name": "a.jpg",
+              "size": 3,
+              "type": "image/jpeg",
+              "id": 1
+            }
+          ]
+        },
+        {
+          "docs": []
+        }
+      ]
+    }
+  }
+}

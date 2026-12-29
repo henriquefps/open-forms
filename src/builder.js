@@ -27,7 +27,7 @@ function debounce(fn, delay) {
  * License: Apache-2.0
  */
 class OpenFormBuilder {
-  static VERSION = '1.7.0';
+  static VERSION = '1.8.0';
 
   /** Current schema format version written by the builder (schemas without it are version 1). */
   static SCHEMA_VERSION = 2;
@@ -243,6 +243,8 @@ class OpenFormBuilder {
       fieldKeyLabel: "Database Key",
       fieldPlaceholderLabel: "Placeholder (Hint)",
       fieldRequiredLabel: "Required Field?",
+      fieldRequiredMessageLabel: "Required Error Message (Optional)",
+      fieldRequiredMessagePlaceholder: "This field is required.",
       fieldRegexLabel: "Regex Validation (Optional)",
       fieldRegexPlaceholder: "e.g. ^[a-zA-Z]+$",
       fieldRegexErrorLabel: "Validator Error Message",
@@ -397,6 +399,12 @@ class OpenFormBuilder {
       nativeCameraOptionCamera: "Camera Only",
       nativeCameraOptionPhotos: "Photo Library Only",
       nativeCameraOptionPrompt: "Prompt (Camera or Library)",
+      fileMultipleLabel: "Allow several files",
+      fileMaxFilesLabel: "Maximum Number of Files",
+      fileMaxFilesHint: "Empty means no limit.",
+      signatureModeLabel: "Opens With",
+      signatureModeDraw: "Draw (default)",
+      signatureModeType: "Type the name",
       fileCaptureLabel: "Capture",
       fileCapturePicker: "File picker (default)",
       fileCaptureCamera: "Camera (browser)",
@@ -850,6 +858,12 @@ class OpenFormBuilder {
           err(`${path}.capture`, 'invalid-capture', `Unknown capture ${JSON.stringify(field.capture)}; use "picker", "camera" or "host".`);
         }
       }
+      if (field.maxFiles !== undefined && !(Number.isInteger(field.maxFiles) && field.maxFiles >= 1)) {
+        err(`${path}.maxFiles`, 'invalid-max-files', `maxFiles must be an integer of 1 or more, got ${JSON.stringify(field.maxFiles)}.`);
+      }
+      if (field.signatureMode !== undefined && !['draw', 'type'].includes(field.signatureMode)) {
+        err(`${path}.signatureMode`, 'invalid-signature-mode', `Unknown signatureMode ${JSON.stringify(field.signatureMode)}; use "draw" or "type".`);
+      }
       if (optionTypes.includes(type) && field.optionsType === 'api' && !field.optionsUrl) {
         warn(`${path}.optionsUrl`, 'missing-options-url', 'optionsType is "api" but optionsUrl is empty.');
       }
@@ -1071,6 +1085,10 @@ class OpenFormBuilder {
         });
       }
     };
+
+    (Array.isArray(schema.crossFieldRules) ? schema.crossFieldRules : []).forEach(rule => {
+      if (rule && !rule.ruleId) rule.ruleId = `cfr-${Math.random().toString(36).substr(2, 9)}`;
+    });
 
     schema.pages.forEach((page, index) => {
       if (!page.pageId) page.pageId = `page-${Math.random().toString(36).substr(2, 9)}`;
@@ -3769,6 +3787,13 @@ class OpenFormBuilder {
             <span>${this.esc(this.translations.fieldRequiredLabel)}</span>
           </label>
         </div>
+        ${field.type !== 'repeater' ? `
+        <div class="prop-group">
+          <label class="prop-label" for="prop-field-required-msg">${this.esc(this.translations.fieldRequiredMessageLabel)}</label>
+          <input type="text" id="prop-field-required-msg" class="prop-input" 
+                 value="${this.esc(this.editingLocale === 'default' ? (field.requiredMessage || '') : (this.getTranslationValue('fields', field.key, 'requiredMessage') || ''))}" 
+                 placeholder="${this.esc((this.editingLocale !== 'default' && field.requiredMessage) || this.translations.fieldRequiredMessagePlaceholder)}" />
+        </div>` : ''}
 
         <!-- Custom Input Masking (Only applies to text and number inputs) -->
         ${['text', 'number'].includes(field.type) ? `
@@ -3886,6 +3911,27 @@ class OpenFormBuilder {
             <option value="camera" ${field.nativeCameraSource === 'camera' ? 'selected' : ''}>${this.esc(this.translations.nativeCameraOptionCamera)}</option>
             <option value="photos" ${field.nativeCameraSource === 'photos' ? 'selected' : ''}>${this.esc(this.translations.nativeCameraOptionPhotos)}</option>
             <option value="prompt" ${field.nativeCameraSource === 'prompt' ? 'selected' : ''}>${this.esc(this.translations.nativeCameraOptionPrompt)}</option>
+          </select>
+        </div>` : ''}
+        ${field.type === 'file' ? `
+        <div class="prop-group">
+          <label class="prop-checkbox-label">
+            <input type="checkbox" id="prop-field-multiple" ${field.multiple ? 'checked' : ''} ${this.editingLocale !== 'default' || this.readOnly ? 'disabled' : ''} />
+            <span>${this.esc(this.translations.fileMultipleLabel)}</span>
+          </label>
+        </div>
+        ${field.multiple ? `
+        <div class="prop-group">
+          <label class="prop-label" for="prop-field-max-files">${this.esc(this.translations.fileMaxFilesLabel)}</label>
+          <input type="number" id="prop-field-max-files" class="prop-input" min="1" value="${this.esc(field.maxFiles || '')}" ${this.editingLocale !== 'default' || this.readOnly ? 'disabled' : ''} />
+          <span style="font-size: var(--of-font-size-xs); color: var(--of-color-neutral-7); margin-top: 2px;">${this.esc(this.translations.fileMaxFilesHint)}</span>
+        </div>` : ''}` : ''}
+        ${field.type === 'signature' ? `
+        <div class="prop-group">
+          <label class="prop-label" for="prop-field-signature-mode">${this.esc(this.translations.signatureModeLabel)}</label>
+          <select id="prop-field-signature-mode" class="prop-input" style="padding: 6px 10px;" ${this.editingLocale !== 'default' || this.readOnly ? 'disabled' : ''}>
+            <option value="draw" ${field.signatureMode === 'type' ? '' : 'selected'}>${this.esc(this.translations.signatureModeDraw)}</option>
+            <option value="type" ${field.signatureMode === 'type' ? 'selected' : ''}>${this.esc(this.translations.signatureModeType)}</option>
           </select>
         </div>` : ''}
         ${field.type === 'file' ? `
@@ -4040,10 +4086,10 @@ class OpenFormBuilder {
    * Renders properties manager markup for sub-rows of a Question Matrix
    */
   renderMatrixRowsHTML(field) {
-    if (!field.matrixRows) field.matrixRows = [];
+    const matrixRows = field.matrixRows || [];
 
     if (this.editingLocale === 'default') {
-      return field.matrixRows.map((row, index) => `
+      return matrixRows.map((row, index) => `
         <div class="matrix-row-card" data-row-index="${index}" style="border: 1px solid var(--of-color-neutral-4); border-radius: var(--of-border-radius-s); padding: 10px; background: var(--of-color-neutral-2); display: flex; flex-direction: column; gap: 6px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: var(--of-font-size-xs); font-weight: var(--of-font-weight-bold); color: var(--of-color-neutral-8);">${this.esc(this.translations.matrixRowLabel)} #${index + 1}</span>
@@ -4067,7 +4113,7 @@ class OpenFormBuilder {
     } else {
       return `
         <div style="display: flex; flex-direction: column; gap: var(--of-space-s);">
-          ${field.matrixRows.map((row, index) => `
+          ${matrixRows.map((row, index) => `
             <div style="display: flex; align-items: center; gap: var(--of-space-s);">
               <span style="font-size: var(--of-font-size-xs); flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--of-color-neutral-7);" title="${this.esc(row.label)}">${this.esc(row.label)}:</span>
               <input type="text" class="prop-input matrix-row-translation-input" style="flex: 2; font-size: var(--of-font-size-xs); padding: var(--of-space-xs) var(--of-space-s); margin-bottom: 0;"
@@ -4133,7 +4179,7 @@ class OpenFormBuilder {
       if (this.editingLocale === 'default') {
         field[propName] = value;
       } else {
-        if (['label', 'placeholder', 'errorMessage', 'addButtonLabel', 'subtitle', 'fileRequirementsText'].includes(propName)) {
+        if (['label', 'placeholder', 'errorMessage', 'requiredMessage', 'addButtonLabel', 'subtitle', 'fileRequirementsText'].includes(propName)) {
           if (value) {
             this.setTranslationValue('fields', field.key || field.id, propName, value);
           } else {
@@ -4317,6 +4363,12 @@ class OpenFormBuilder {
       regexInput.addEventListener('input', (e) => updateFieldProperty('validationRegex', e.target.value));
     }
 
+    // Own text for the required error; emptied, the key leaves the schema
+    const requiredMsgInput = this.propertiesEl.querySelector('#prop-field-required-msg');
+    if (requiredMsgInput) {
+      requiredMsgInput.addEventListener('input', (e) => updateFieldProperty('requiredMessage', e.target.value || undefined));
+    }
+
     // Validation Error string override
     const errMsgInput = this.propertiesEl.querySelector('#prop-field-err-msg');
     if (errMsgInput) {
@@ -4375,6 +4427,40 @@ class OpenFormBuilder {
       captureSelect.addEventListener('change', (e) => {
         if (e.target.value === 'picker') delete field.capture;
         else field.capture = e.target.value;
+        this.notifyChange();
+      });
+    }
+
+    const multipleCheckbox = this.propertiesEl.querySelector('#prop-field-multiple');
+    if (multipleCheckbox && this.editingLocale === 'default') {
+      multipleCheckbox.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          field.multiple = true;
+        } else {
+          delete field.multiple;
+          delete field.maxFiles;
+        }
+        this.notifyChange();
+        this.renderProperties();
+      });
+    }
+
+    const maxFilesInput = this.propertiesEl.querySelector('#prop-field-max-files');
+    if (maxFilesInput && this.editingLocale === 'default') {
+      maxFilesInput.addEventListener('change', (e) => {
+        const max = parseInt(e.target.value);
+        if (max >= 1) field.maxFiles = max;
+        else delete field.maxFiles;
+        e.target.value = field.maxFiles || '';
+        this.notifyChange();
+      });
+    }
+
+    const signatureModeSelect = this.propertiesEl.querySelector('#prop-field-signature-mode');
+    if (signatureModeSelect && this.editingLocale === 'default') {
+      signatureModeSelect.addEventListener('change', (e) => {
+        if (e.target.value === 'type') field.signatureMode = 'type';
+        else delete field.signatureMode;
         this.notifyChange();
       });
     }
@@ -4577,24 +4663,19 @@ class OpenFormBuilder {
    * Renders advanced business rules AND-of-ORs HTML block
    */
   renderBusinessRulesEditorHTML(entity, isField, kind = isField ? 'field' : 'section') {
-    if (!entity.conditionalRules) {
-      entity.conditionalRules = [];
-    }
-
+    const rules = entity.conditionalRules || [];
     const isDefaultLocale = this.editingLocale === 'default';
     const disabledAttr = isDefaultLocale ? '' : 'disabled';
 
     let rulesHtml = '';
 
-    entity.conditionalRules.forEach((rule, ruleIndex) => {
+    rules.forEach((rule, ruleIndex) => {
       let andGroupsHtml = '';
 
-      rule.andGroups = rule.andGroups || [];
-      rule.andGroups.forEach((group, groupIndex) => {
+      (rule.andGroups || []).forEach((group, groupIndex) => {
         let conditionsHtml = '';
 
-        group.conditions = group.conditions || [];
-        group.conditions.forEach((cond, condIndex) => {
+        (group.conditions || []).forEach((cond, condIndex) => {
           const compareMode = cond.compareMode || 'value';
           conditionsHtml += `
             <div class="rules-row" data-rule="${ruleIndex}" data-group="${groupIndex}" data-cond="${condIndex}">
@@ -4758,7 +4839,7 @@ class OpenFormBuilder {
       if (addGroupBtn) {
         const ruleCard = addGroupBtn.closest('.rule-card');
         const ruleIdx = parseInt(ruleCard.getAttribute('data-rule'));
-        entity.conditionalRules[ruleIdx].andGroups.push({
+        (entity.conditionalRules[ruleIdx].andGroups ||= []).push({
           conditions: [
             {
               dependentFieldKey: this._ruleFieldChoices(entity, entity.id || '')[0]?.key || '',
@@ -4790,7 +4871,7 @@ class OpenFormBuilder {
         const groupCard = addCondBtn.closest('.and-group-card');
         const ruleIdx = parseInt(groupCard.getAttribute('data-rule'));
         const groupIdx = parseInt(groupCard.getAttribute('data-group'));
-        entity.conditionalRules[ruleIdx].andGroups[groupIdx].conditions.push({
+        (entity.conditionalRules[ruleIdx].andGroups[groupIdx].conditions ||= []).push({
           dependentFieldKey: this._ruleFieldChoices(entity, entity.id || '')[0]?.key || '',
           operator: "equals",
           equalsValue: ""
@@ -5240,11 +5321,7 @@ class OpenFormBuilder {
    * Renders the cross field validations list using a structured AND/OR condition builder
    */
   renderCrossFieldRulesEditorHTML() {
-    this.schema.crossFieldRules = this.schema.crossFieldRules || [];
-    this.schema.crossFieldRules.forEach(rule => {
-      if (!rule.ruleId) rule.ruleId = `cfr-${Math.random().toString(36).substr(2, 9)}`;
-    });
-
+    const rules = this.schema.crossFieldRules || [];
     const isDefaultLocale = this.editingLocale === 'default';
     const disabledAttr = isDefaultLocale ? '' : 'disabled';
 
@@ -5393,7 +5470,7 @@ class OpenFormBuilder {
       `;
     };
 
-    const rulesHtml = this.schema.crossFieldRules.map((rule, idx) => renderRuleCard(rule, idx)).join('');
+    const rulesHtml = rules.map((rule, idx) => renderRuleCard(rule, idx)).join('');
 
     return `
       <hr style="border: none; border-top: 1px solid var(--of-color-neutral-4); margin: var(--of-space-base) 0;" />

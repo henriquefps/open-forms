@@ -67,6 +67,9 @@ const BUILT_IN_TRANSLATIONS = {
     draftDiscardButton: "Start over",
     draftSavedAt: "Saved {date}",
     uploadInProgressError: "Wait for the upload to finish.",
+    uploadFailedError: "Not added. Try again or remove it.",
+    maxFilesError: "Maximum number of files: {n}.",
+    requiredGroupLabel: "required",
     fileSizeUnits: "Bytes|KB|MB|GB|TB",
     lightboxCloseLabel: "Close Preview",
     lightboxImageAlt: "Attachment Preview",
@@ -131,6 +134,9 @@ const BUILT_IN_TRANSLATIONS = {
     draftDiscardButton: "Começar de novo",
     draftSavedAt: "Guardado em {date}",
     uploadInProgressError: "Aguarde o envio terminar.",
+    uploadFailedError: "Não adicionado. Tente novamente ou remova.",
+    maxFilesError: "Número máximo de arquivos: {n}.",
+    requiredGroupLabel: "obrigatório",
     lightboxCloseLabel: "Fechar visualização",
     lightboxImageAlt: "Visualização do anexo",
     actionSheetTitle: "Selecione a origem do anexo",
@@ -194,6 +200,9 @@ const BUILT_IN_TRANSLATIONS = {
     draftDiscardButton: "Empezar de nuevo",
     draftSavedAt: "Guardado el {date}",
     uploadInProgressError: "Espera a que termine la subida.",
+    uploadFailedError: "No se añadió. Inténtalo de nuevo o elimínalo.",
+    maxFilesError: "Número máximo de archivos: {n}.",
+    requiredGroupLabel: "obligatorio",
     lightboxCloseLabel: "Cerrar vista previa",
     lightboxImageAlt: "Vista previa del adjunto",
     actionSheetTitle: "Seleccione el origen del adjunto",
@@ -209,7 +218,7 @@ const BUILT_IN_TRANSLATIONS = {
 };
 
 class OpenFormRenderer {
-  static VERSION = '1.7.0';
+  static VERSION = '1.8.0';
 
   /** Current schema format version written by the builder (schemas without it are version 1). */
   static SCHEMA_VERSION = 2;
@@ -260,6 +269,9 @@ class OpenFormRenderer {
   /** Font stack for typed signatures; 'Caveat' is used when the host page already loaded it. */
   static HANDWRITING_FONT_STACK = "'Caveat', 'Segoe Script', 'Bradley Hand', cursive";
 
+  /** Ink of the saved signature image, whatever the theme: readable on white paper and in any app. */
+  static SIGNATURE_EXPORT_INK = '#1a1a1a';
+
   /**
    * Returns the markup of an inline SVG icon (decorative: aria-hidden, not focusable).
    * @param {string} name Key of OpenFormRenderer.ICONS (unknown names fall back to a help icon)
@@ -305,10 +317,14 @@ class OpenFormRenderer {
    * @param {Function} [options.captureProvider] `(field, { locale, signal, onProgress }) => Promise<FileReference>`
    *   for `file` fields with `capture: "host"`: the host app (e.g. a Cordova/Capacitor camera plugin)
    *   obtains the file itself and resolves to the same reference an `uploadProvider` returns, so the
-   *   content never passes through JavaScript. Without it such fields fall back to the file picker.
+   *   content never passes through JavaScript. `null`, `undefined` or an error named "AbortError" say
+   *   that the person cancelled: the field stays as it was. Without it such fields fall back to the file picker.
    * @param {Function} [options.onFileRemoved] `(reference, { field })` fired when the user deletes a
    *   file that was uploaded through `uploadProvider` (or a stored reference), so the host can delete
    *   it server-side. Errors thrown here are logged, never shown.
+   * @param {Function} [options.onBeforeFileRemove] `(file, { field })` asked before the user's delete
+   *   button removes a file (reference or Base64). `false`, or a promise that resolves `false`, keeps
+   *   it; so does an error, which is logged.
    * @param {Function} [options.onDraftChange] `(draft)` fired (debounced by `draftDebounceMs`) after a
    *   real change — an answer edit, a page change, an upload completed/removed — never by render()
    *   or restoreDraft(). `draft` is what getDraft() returns.
@@ -324,8 +340,22 @@ class OpenFormRenderer {
    *   Caveat URL) injected as a <link> the first time a signature field is shown. Without it
    *   the renderer makes no external request; typed signatures use the font stack
    *   'Caveat', 'Segoe Script', 'Bradley Hand', cursive.
+   * @param {boolean} [options.showNavigation=true] `false` hides the Previous/Next/Submit bar: the
+   *   host drives the form with next(), previous() and submit().
+   * @param {Function} [options.onNavigationChange] `({ pageIndex, isFirstPage, isLastPage, reason })`
+   *   tells a host that draws its own buttons where the form is, counting only visible pages. `reason`:
+   *   'render' (each render()), 'page' (page change), 'draft' (draft restored) or 'rules' (an answer
+   *   made the page in view the first or last visible one, or no longer so).
+   * @param {string} [options.validateOn='submit'] When fields are marked wrong: `'submit'` (Next or
+   *   Submit), `'blur'` (also when a field is left) or `'change'` (also on every change).
+   * @param {Function} [options.onMessage] `(text, type, context)` receives every message instead of
+   *   the built-in toast. `type` is 'error', 'success' or 'info'; `context.reason` says what it is
+   *   about: 'validation' (with `errors`), 'submitted', 'submitFailed' (with `error`), 'fileType'
+   *   'fileSize' or 'maxFiles' (with `key`).
+   * @param {Function} [options.onDraftRestored] `(draft)` fired after a draft was restored: silently,
+   *   from the prompt, or through restoreDraft().
    */
-  constructor({ containerEl, onSubmit, onFieldChange, onPageChange, onValidationError, translations, locale, optionsProvider, uploadProvider, captureProvider, onFileRemoved, idPrefix, handwritingFontUrl, onDraftChange, draftDebounceMs, draftStorage, draftKey, resumeDraft }) {
+  constructor({ containerEl, onSubmit, onFieldChange, onPageChange, onValidationError, translations, locale, optionsProvider, uploadProvider, captureProvider, onFileRemoved, onBeforeFileRemove, idPrefix, handwritingFontUrl, onDraftChange, draftDebounceMs, draftStorage, draftKey, resumeDraft, showNavigation, validateOn, onMessage, onDraftRestored, onNavigationChange }) {
     this.containerEl = containerEl;
     this.onSubmit = onSubmit;
     this.onFieldChange = onFieldChange;
@@ -342,10 +372,21 @@ class OpenFormRenderer {
     this.uploadProvider = typeof uploadProvider === 'function' ? uploadProvider : null;
     this.captureProvider = typeof captureProvider === 'function' ? captureProvider : null;
     this.onFileRemoved = typeof onFileRemoved === 'function' ? onFileRemoved : null;
+    this.onBeforeFileRemove = typeof onBeforeFileRemove === 'function' ? onBeforeFileRemove : null;
     this.onDraftChange = typeof onDraftChange === 'function' ? onDraftChange : null;
     this.draftDebounceMs = Number.isFinite(draftDebounceMs) && draftDebounceMs >= 0 ? draftDebounceMs : 800;
     this.draftKey = typeof draftKey === 'string' && draftKey.trim() !== '' ? draftKey.trim() : null;
     this.resumeDraft = ['auto', 'ask', 'never'].includes(resumeDraft) ? resumeDraft : 'ask';
+    this.showNavigation = showNavigation !== false;
+    this.validateOn = ['blur', 'change'].includes(validateOn) ? validateOn : 'submit';
+    this.onMessage = typeof onMessage === 'function' ? onMessage : null;
+    this.onDraftRestored = typeof onDraftRestored === 'function' ? onDraftRestored : null;
+    this.onNavigationChange = typeof onNavigationChange === 'function' ? onNavigationChange : null;
+    this._lastNavigation = null;
+    // Fields shown wrong on this page (owner = field, or the item for a repeater sub-field ->
+    // Set of field ids): their mark follows every later change, whatever `validateOn` says.
+    this._shownWrong = new Map();
+    this._errorToastSeq = 0;
     this._draftAdapter = OpenFormRenderer._resolveDraftStorage(draftStorage);
     this._draftTimer = null;
     this._draftWrites = Promise.resolve();
@@ -367,10 +408,19 @@ class OpenFormRenderer {
 
     // Uploaded files and signature tracks
     this.signaturePads = {};
+    // How each signature was made, `{ mode, name, value }`, so a redraw brings it back. By the object
+    // that holds the answer (this.answers or a repeater item): an item's index changes, the item doesn't.
+    this._signatureEntries = new WeakMap();
     this.uploadedFiles = {};
-    // uploadProvider bookkeeping, keyed by field id: uploads in flight or failed (never part of
-    // the answers) and the object URLs used to preview completed images during the session.
+    // uploadProvider bookkeeping: uploads in flight or failed (never part of the answers) and the
+    // object URLs used to preview completed images during the session. Keyed by field id; a
+    // `multiple` field has one entry per file, keyed by _fileId.
     this._uploads = {};
+    // Uploads are numbered in the order their files were chosen; _fileSeqs has the number of each
+    // completed one (see _fileSeq).
+    this._uploadSeq = 0;
+    this._fileSeqs = new Map();
+    this._removalsPending = new WeakSet();
     this._objectUrls = {};
     this._borrowedPreviewUrls = null;
 
@@ -612,6 +662,7 @@ class OpenFormRenderer {
     // Images uploaded in this session are previewed from the live form's object URLs (the
     // snapshot never owns or revokes them)
     printRenderer._borrowedPreviewUrls = this._objectUrls;
+    printRenderer._fileSeqs = this._fileSeqs;
     printRenderer.render(flatSchema, this.answers, true);
 
     // The print CSS only hides the host page while a snapshot is pending, so the host's own
@@ -757,6 +808,7 @@ class OpenFormRenderer {
       }
       canvas.replaceWith(replacement);
     });
+    root.querySelectorAll('.form-signature-ink').forEach(ink => ink.remove());
     this.teardownSignaturePads();
 
     root.querySelectorAll('.form-switch-container').forEach(label => {
@@ -781,9 +833,9 @@ class OpenFormRenderer {
     });
     root.querySelectorAll('.form-input-icon').forEach(icon => icon.remove());
 
-    // Fields are kept whole on one page, except repeaters and matrices, which can be taller
-    // than a page: those may break between their items/rows instead.
-    root.querySelectorAll('.is-repeater-container, .form-matrix-wrapper').forEach(el => {
+    // Fields are kept whole on one page, except repeaters, matrices and file lists, which can be
+    // taller than a page: those may break between their items/rows instead.
+    root.querySelectorAll('.is-repeater-container, .form-matrix-wrapper, .form-file-list').forEach(el => {
       [el.closest('.form-input-wrapper'), el.closest('.form-column')].forEach(ancestor => {
         if (ancestor) ancestor.classList.add('openforms-print-breakable');
       });
@@ -793,7 +845,7 @@ class OpenFormRenderer {
       const sections = Array.from(root.querySelectorAll('[data-renderer-section-id]'));
       pageHeadings.forEach(({ sectionIds, title }) => {
         const pageSections = sections.filter(el => sectionIds.includes(el.getAttribute('data-renderer-section-id')));
-        if (pageSections.length === 0 || pageSections.every(el => el.style.display === 'none')) return;
+        if (pageSections.length === 0 || pageSections.every(el => el.hidden)) return;
         const heading = document.createElement('h3');
         heading.className = 'openforms-print-page-title';
         heading.textContent = title;
@@ -972,6 +1024,12 @@ class OpenFormRenderer {
         } else if (!['picker', 'camera', 'host'].includes(field.capture)) {
           err(`${path}.capture`, 'invalid-capture', `Unknown capture ${JSON.stringify(field.capture)}; use "picker", "camera" or "host".`);
         }
+      }
+      if (field.maxFiles !== undefined && !(Number.isInteger(field.maxFiles) && field.maxFiles >= 1)) {
+        err(`${path}.maxFiles`, 'invalid-max-files', `maxFiles must be an integer of 1 or more, got ${JSON.stringify(field.maxFiles)}.`);
+      }
+      if (field.signatureMode !== undefined && !['draw', 'type'].includes(field.signatureMode)) {
+        err(`${path}.signatureMode`, 'invalid-signature-mode', `Unknown signatureMode ${JSON.stringify(field.signatureMode)}; use "draw" or "type".`);
       }
       if (optionTypes.includes(type) && field.optionsType === 'api' && !field.optionsUrl) {
         warn(`${path}.optionsUrl`, 'missing-options-url', 'optionsType is "api" but optionsUrl is empty.');
@@ -1243,12 +1301,40 @@ class OpenFormRenderer {
     // Bind form submit listener exactly once to prevent accumulation
     this.formEl.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!this.readOnly) {
+      // Enter in a text field gets here too, also without a submit button. It only stands for the
+      // bar's Submit button, so it does nothing where that button isn't shown.
+      if (!this.readOnly && this.showNavigation && this.isLastPage()) {
         this.validateAndSubmit();
       }
     });
+    if (this.validateOn === 'blur') this._watchFieldExit();
 
     this.ensureLightbox();
+  }
+
+  /** `validateOn: 'blur'`: checks a field once the focus leaves its whole widget (not between two radios). */
+  _watchFieldExit() {
+    let pointerDown = false;
+    let left = [];
+    const check = () => {
+      const ids = left;
+      left = [];
+      this._refreshMarks(c => ids.includes(this._domId('wrapper', c.id)));
+    };
+    this.formEl.addEventListener('focusout', (e) => {
+      const wrapper = e.target.closest('.form-input-wrapper');
+      // Still the active element: only the window lost the focus (another tab, a file dialog)
+      if (!wrapper || e.target === document.activeElement || (e.relatedTarget && wrapper.contains(e.relatedTarget))) return;
+      left.push(wrapper.id);
+      if (!pointerDown) check();
+    });
+    // An error text appearing between press and release moves the pressed button away and loses
+    // the click (Next, or a host's own button), so the check waits for the release.
+    this._onPointer = (e) => {
+      pointerDown = e.type === 'pointerdown';
+      if (!pointerDown && left.length > 0) this._setTimeout(check, 0);
+    };
+    ['pointerdown', 'pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, this._onPointer, true));
   }
 
   /**
@@ -1259,10 +1345,10 @@ class OpenFormRenderer {
   ensureLightbox() {
     if (!document.getElementById('lightbox-modal')) {
       const lightboxHtml = `
-        <div id="lightbox-modal" class="lightbox-overlay" style="display: none;">
+        <div id="lightbox-modal" class="lightbox-overlay" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" tabindex="-1" style="display: none;">
           <div class="lightbox-container">
             <button id="lightbox-close" class="lightbox-close-btn" aria-label="${OpenFormRenderer.escapeHtml(this.translations.lightboxCloseLabel)}">&times;</button>
-            <img id="lightbox-image" class="lightbox-img" src="" alt="${OpenFormRenderer.escapeHtml(this.translations.lightboxImageAlt)}" />
+            <img id="lightbox-image" class="lightbox-img" alt="${OpenFormRenderer.escapeHtml(this.translations.lightboxImageAlt)}" />
             <div class="lightbox-caption" id="lightbox-caption"></div>
           </div>
         </div>
@@ -1276,12 +1362,25 @@ class OpenFormRenderer {
       const closeBtn = document.getElementById('lightbox-close');
 
       if (lightbox && closeBtn) {
-        closeBtn.addEventListener('click', () => {
+        const close = () => {
           lightbox.style.display = 'none';
-        });
+          const opener = lightbox._openedFrom;
+          lightbox._openedFrom = null;
+          if (opener && opener.isConnected) opener.focus();
+        };
+        closeBtn.addEventListener('click', close);
         lightbox.addEventListener('click', (e) => {
-          if (e.target === lightbox) {
-            lightbox.style.display = 'none';
+          if (e.target === lightbox) close();
+        });
+        lightbox.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            // Not also the host's own dialog around the form
+            e.stopPropagation();
+            close();
+          } else if (e.key === 'Tab') {
+            // The close button is the only control: the focus stays on it
+            e.preventDefault();
+            closeBtn.focus();
           }
         });
       }
@@ -1307,6 +1406,7 @@ class OpenFormRenderer {
     this._flushDraft();
     this._destroyed = true;
     if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('pagehide', this._onPageHide);
+    if (this._onPointer) ['pointerdown', 'pointerup', 'pointercancel'].forEach(type => window.removeEventListener(type, this._onPointer, true));
     this._draftBannerEl = null;
 
     this._cleanupPrint();
@@ -1352,6 +1452,7 @@ class OpenFormRenderer {
   render(schemaJSON, answers = null, readOnly = false) {
     if (this._destroyed) return;
     this.readOnly = readOnly;
+    this.formEl.classList.toggle('is-readonly', !!readOnly);
 
     // Per-record state never carries over from a previous render(): attachments and
     // signature pads are rebuilt from `answers` by initFileUploader/initSignatureCanvas,
@@ -1376,6 +1477,7 @@ class OpenFormRenderer {
 
     this.recalculateFormulas();
     this.drawActivePage();
+    this._notifyNavigation('render');
 
     // A new record starts clean: nothing pending from the previous one, no stale prompt
     this._renderSeq++;
@@ -1404,7 +1506,7 @@ class OpenFormRenderer {
 
   /**
    * Gives every item of a repeater each missing sub-field's default (boolean: defaultValue/false,
-   * checkbox: [], number: null, others: ''), as drawing the item does, so items on pages not
+   * checkbox and `multiple` file: [], number: null, others: ''), as drawing the item does, so items on pages not
    * drawn yet hold the same values (rules and getAnswers() see the same thing on every page).
    * NOTE: copied in src/validator.js (tests/validator/conformance.test.js).
    */
@@ -1416,7 +1518,7 @@ class OpenFormRenderer {
       if (!subField || !item || typeof item !== 'object' || !subField.key || subField.key in item) return;
       if (subField.type === 'boolean') {
         item[subField.key] = subField.defaultValue !== undefined ? subField.defaultValue : false;
-      } else if (subField.type === 'checkbox') {
+      } else if (subField.type === 'checkbox' || (subField.type === 'file' && subField.multiple)) {
         item[subField.key] = [];
       } else if (subField.type === 'number') {
         item[subField.key] = null;
@@ -1428,7 +1530,8 @@ class OpenFormRenderer {
 
   /**
    * Gives a field its default answer when it has none yet (boolean: defaultValue/false,
-   * repeater: minItems empty items, matrix: one '' per row, number: null, others: '').
+   * repeater: minItems empty items, matrix: one '' per row, number: null, `multiple` file: [],
+   * others: '').
    */
   ensureAnswerDefault(field) {
     if (!field || field.type === 'header' || field.type === 'paragraph' || !field.key) return;
@@ -1449,32 +1552,40 @@ class OpenFormRenderer {
       });
     } else if (field.type === 'number') {
       this.answers[field.key] = null;
+    } else if (field.type === 'file' && field.multiple) {
+      this.answers[field.key] = [];
     } else {
       this.answers[field.key] = '';
     }
   }
 
   /**
-   * Coerces stored answers of `number` fields (top level and inside repeater items) to the
-   * renderer's representation: a JS number, or null when empty. Pre-filled answers often
-   * come back from storage as strings.
+   * Coerces stored answers (top level and inside repeater items) to the renderer's
+   * representation. `number`: a JS number, or null when empty (pre-filled answers often come
+   * back from storage as strings). `multiple` file: an array, also for a record stored while the
+   * field still held a single file.
    */
   normalizeAnswerTypes() {
     if (!this.schema || !this.answers) return;
     const eachField = (rows, fn) => (rows || []).forEach(row => (row.columns || []).forEach(col => {
       if (col && col.field) fn(col.field);
     }));
+    const normalize = (field, target) => {
+      if (!target || typeof target !== 'object' || !(field.key in target)) return;
+      if (field.type === 'number') target[field.key] = OpenFormRenderer._toNumberAnswer(target[field.key]);
+      else if (field.type === 'file' && field.multiple) target[field.key] = OpenFormRenderer._toFileList(target[field.key]);
+    };
     this.schema.pages.forEach(page => (page.sections || []).forEach(section => eachField(section.rows, field => {
-      if (field.type === 'number' && field.key in this.answers) {
-        this.answers[field.key] = OpenFormRenderer._toNumberAnswer(this.answers[field.key]);
-      } else if (field.type === 'repeater' && Array.isArray(this.answers[field.key])) {
-        this.answers[field.key].forEach(item => eachField(field.rows, subField => {
-          if (subField.type === 'number' && item && typeof item === 'object' && subField.key in item) {
-            item[subField.key] = OpenFormRenderer._toNumberAnswer(item[subField.key]);
-          }
-        }));
+      normalize(field, this.answers);
+      if (field.type === 'repeater' && Array.isArray(this.answers[field.key])) {
+        this.answers[field.key].forEach(item => eachField(field.rows, subField => normalize(subField, item)));
       }
     })));
+  }
+
+  /** The answer of a `multiple` file field as an array: a single stored file becomes the only entry. */
+  static _toFileList(value) {
+    return (Array.isArray(value) ? value : [value]).filter(file => file && typeof file === 'object');
   }
 
   /**
@@ -1494,6 +1605,8 @@ class OpenFormRenderer {
     this.fieldDisabledStates = {};
     this.sectionVisibilityStates = {};
     this._scopedKeyOwners = new Map();
+    this._shownWrong.clear();
+    this._clearErrorToasts();
     this._drawGeneration++;
   }
 
@@ -1574,6 +1687,15 @@ class OpenFormRenderer {
     bodyEl.setAttribute('aria-labelledby', this._domId('step-tab', activePage.pageId));
     this.formEl.appendChild(bodyEl);
 
+    // Takes the focus after a page change (see showPage); the visible page title is in the steps bar
+    if (this.schema.pages.length > 1) {
+      const pageTitleEl = document.createElement('h3');
+      pageTitleEl.className = 'renderer-page-title sr-only';
+      pageTitleEl.setAttribute('tabindex', '-1');
+      pageTitleEl.textContent = this.getTranslatedValue('pages', activePage.pageId, null, null, activePage.title);
+      bodyEl.appendChild(pageTitleEl);
+    }
+
     (activePage.sections || []).forEach(section => {
       const sectionEl = document.createElement('div');
       sectionEl.className = 'renderer-section';
@@ -1633,15 +1755,16 @@ class OpenFormRenderer {
 
     // 4. Render footer navigation controls
     const navigationEl = this._buildNavigationBar();
-    this.formEl.appendChild(navigationEl);
+    if (this.showNavigation) this.formEl.appendChild(navigationEl);
 
     // Bind widgets triggers and visibility rules
     this.bindWidgetsEvents();
     this.evalBusinessRules();
 
-    // A redraw (setLocale, page change) while onSubmit is still pending keeps submit disabled
+    // A redraw (setLocale, page change) while onSubmit is still pending stays not editable
     if (this._submitPromise) this.applySubmittingState(true);
-
+    // setLocale() redraws the page: fields already shown wrong keep their mark
+    this._refreshMarks();
   }
 
   // ---------------------------------------------------------------------------
@@ -1742,7 +1865,8 @@ class OpenFormRenderer {
       this.evalBusinessRules();
     }
     if (visibility.target !== null) {
-      this.showPage(visibility.target);
+      // Moved by a rule: the focus follows only if it was in the form (setValue() may run any time)
+      this.showPage(visibility.target, this.formEl.contains(document.activeElement));
     } else if (this._navSignature !== this._navigablePages().join(',')) {
       this._refreshPagination();
     }
@@ -1758,7 +1882,7 @@ class OpenFormRenderer {
     if (oldSteps) oldSteps.remove();
     if (steps) body.before(steps);
     const nav = this._buildNavigationBar();
-    if (oldNav) oldNav.replaceWith(nav); else this.formEl.appendChild(nav);
+    if (oldNav) oldNav.replaceWith(nav); else if (this.showNavigation) this.formEl.appendChild(nav);
     if (this._submitPromise) this.applySubmittingState(true);
   }
 
@@ -1808,14 +1932,14 @@ class OpenFormRenderer {
       prevBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!isFirst) this.navigateToPage(navigable[position - 1]);
+        this.previous();
       });
     }
     if (nextBtn) {
       nextBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!isLast) this.navigateToPage(navigable[position + 1]);
+        this.next();
       });
     }
     return navigationEl;
@@ -1913,6 +2037,7 @@ class OpenFormRenderer {
 
       stepsBar.appendChild(stepEl);
     });
+    this._updateStepStates(stepsBar);
 
     stepsContainer.appendChild(stepsBar);
 
@@ -1923,6 +2048,21 @@ class OpenFormRenderer {
     mobileHeader.textContent = `${this.translations.stepIndicatorPrefix} ${activePosition + 1} ${this.translations.stepIndicatorOf} ${totalPages}${this.translations.stepIndicatorDivider} ${displayPageTitle}`;
     stepsContainer.appendChild(mobileHeader);
     return stepsContainer;
+  }
+
+  /** aria-disabled on the step tabs navigateToPage() would refuse: a page before them is not valid yet. */
+  _updateStepStates(root = this.formEl) {
+    const tabs = root ? root.querySelectorAll('.renderer-step') : [];
+    if (tabs.length === 0) return;
+    let page = this.activePageIndex;
+    let open = true;
+    this._navigablePages().forEach((pageIndex, position) => {
+      for (; open && !this.readOnly && page < pageIndex; page++) open = this.validatePage(page, { paint: false, toast: false });
+      const tab = tabs[position];
+      if (!tab) return;
+      if (open) tab.removeAttribute('aria-disabled');
+      else tab.setAttribute('aria-disabled', 'true');
+    });
   }
 
   /**
@@ -2003,14 +2143,14 @@ class OpenFormRenderer {
       case 'number':
         const numPlaceholder = this.getTranslatedValue('fields', field.key, 'placeholder', null, field.placeholder || '0');
         const iconName = field.isCalculated ? 'calculator' : 'binary';
-        const readonlyAttr = (field.isCalculated || this.readOnly) ? 'readonly style="background: var(--of-color-neutral-2); cursor: not-allowed;"' : '';
+        const isReadonlyNumber = field.isCalculated || this.readOnly;
         // A calculated value is shown in the reader's number format (an <input type="number">
         // only takes a plain "1234.5"); the stored answer stays a plain JS number.
         const numInputType = field.isCalculated ? 'text" inputmode="decimal' : 'number';
         container.innerHTML = `
           ${OpenFormRenderer.icon(iconName, 'form-input-icon')}
-          <input type="${numInputType}" id="${did('input')}" class="form-input" 
-                 placeholder="${esc(numPlaceholder)}" ${field.required ? 'required aria-required="true"' : ''} ${readonlyAttr}
+          <input type="${numInputType}" id="${did('input')}" class="form-input${isReadonlyNumber ? ' is-readonly' : ''}" 
+                 placeholder="${esc(numPlaceholder)}" ${field.required ? 'required aria-required="true"' : ''} ${isReadonlyNumber ? 'readonly' : ''}
                  aria-describedby="${did('error')}" />
         `;
         break;
@@ -2056,7 +2196,7 @@ class OpenFormRenderer {
 
       case 'checkbox':
         container.innerHTML = `
-          <div id="${did('group')}" class="form-checkbox-group" role="group" aria-labelledby="${did('label')}"></div>
+          <div id="${did('group')}" class="form-checkbox-group" role="group" aria-labelledby="${did('label')} ${did('required')}"></div>
         `;
         this.loadCheckboxOptions(field, container.querySelector('.form-checkbox-group'));
         break;
@@ -2068,12 +2208,15 @@ class OpenFormRenderer {
         const signatureFieldLabel = this.getTranslatedValue('fields', field.key, 'label', null, field.label);
         container.innerHTML = `
           <div class="form-signature-box ${this.readOnly ? 'is-readonly' : ''}">
-            <canvas id="${did('canvas')}" class="form-signature-canvas" width="500" height="150" role="img" aria-label="${esc(signatureFieldLabel)}: ${esc(this.translations.signatureAriaLabel)}" style="display: block; width: 100%; height: 150px; touch-action: none;"></canvas>
+            <div class="form-signature-pad">
+              <canvas id="${did('canvas')}" class="form-signature-canvas" width="500" height="150" role="img" aria-label="${esc(signatureFieldLabel)}: ${esc(this.translations.signatureAriaLabel)}"></canvas>
+              <div id="${did('ink')}" class="form-signature-ink" aria-hidden="true" hidden></div>
+            </div>
 
             ${this.readOnly ? '' : `
-            <div id="${did('type-container')}" style="display: none; padding: var(--of-space-m); border-top: 1px solid var(--of-border); background: var(--of-color-neutral-2);">
-              <label for="${did('type-input')}" style="font-size: var(--of-font-size-xs); font-weight: var(--of-font-weight-semibold); color: var(--of-color-neutral-7); display: block; margin-bottom: 6px;">${esc(this.translations.signatureTypeLabel)}</label>
-              <input type="text" id="${did('type-input')}" class="form-input" placeholder="${esc(this.translations.signatureTypePlaceholder)}" aria-describedby="${did('error')}" style="font-family: 'Caveat', cursive; font-size: 20px; font-weight: var(--of-font-weight-medium);" />
+            <div id="${did('type-container')}" class="form-signature-type" hidden>
+              <label for="${did('type-input')}" class="form-signature-type-label">${esc(this.translations.signatureTypeLabel)}</label>
+              <input type="text" id="${did('type-input')}" class="form-input form-signature-type-input" placeholder="${esc(this.translations.signatureTypePlaceholder)}" aria-describedby="${did('error')}" />
             </div>
 
             <div class="form-signature-bar">
@@ -2081,18 +2224,18 @@ class OpenFormRenderer {
                 ${OpenFormRenderer.icon('pen-tool')} ${esc(this.translations.signatureInstruction)}
               </span>
               <button type="button" id="${did('clear')}" class="form-signature-clear">
-                ${OpenFormRenderer.icon('rotate-ccw', '', 'width: 12px; height: 12px;')} ${esc(this.translations.signatureClearButton)}
+                ${OpenFormRenderer.icon('rotate-ccw')} ${esc(this.translations.signatureClearButton)}
               </button>
             </div>
             `}
           </div>
           ${this.readOnly ? '' : `
-          <div class="signature-mode-bar" style="display: flex; gap: var(--of-space-s); margin-top: var(--of-space-s);">
-            <button type="button" id="${did('mode-draw')}" class="signature-mode-tab active" aria-pressed="true" style="font-size: var(--of-font-size-xs); padding: var(--of-space-xs) var(--of-space-m); border-radius: var(--of-border-radius-xs); border: 1px solid var(--of-border); background: var(--of-color-neutral-2); color: var(--of-color-neutral-8); cursor: pointer;">
-              ${OpenFormRenderer.icon('edit-3', '', 'width: 12px; height: 12px; vertical-align: middle;')} ${esc(this.translations.signatureModeDrawLabel)}
+          <div class="signature-mode-bar">
+            <button type="button" id="${did('mode-draw')}" class="signature-mode-tab active" aria-pressed="true">
+              ${OpenFormRenderer.icon('edit-3')} ${esc(this.translations.signatureModeDrawLabel)}
             </button>
-            <button type="button" id="${did('mode-type')}" class="signature-mode-tab" aria-pressed="false" style="font-size: var(--of-font-size-xs); padding: var(--of-space-xs) var(--of-space-m); border-radius: var(--of-border-radius-xs); border: 1px solid var(--of-border); background: transparent; color: var(--of-color-neutral-8); cursor: pointer;">
-              ${OpenFormRenderer.icon('keyboard', '', 'width: 12px; height: 12px; vertical-align: middle;')} ${esc(this.translations.signatureModeTypeLabel)}
+            <button type="button" id="${did('mode-type')}" class="signature-mode-tab" aria-pressed="false">
+              ${OpenFormRenderer.icon('keyboard')} ${esc(this.translations.signatureModeTypeLabel)}
             </button>
           </div>
           `}
@@ -2101,13 +2244,14 @@ class OpenFormRenderer {
         break;
 
       case 'file':
+        if (field.multiple) container.classList.add('is-multiple-files');
         container.innerHTML = `
-          <div id="${did('uploader')}" class="form-file-uploader" style="display: flex;" role="button" tabindex="0" aria-labelledby="${did('label')}">
+          <div id="${did('uploader')}" class="form-file-uploader" role="button" tabindex="0" aria-labelledby="${did('label')} ${did('required')}" aria-describedby="${did('error')}">
             ${OpenFormRenderer.icon('upload-cloud')}
-            <div style="font-size: var(--of-font-size-s); font-weight: var(--of-font-weight-semibold); color: var(--of-color-neutral-10); margin-bottom: 2px;">
+            <div class="form-file-uploader-title">
               ${esc(this.translations.fileClickToUpload)}
             </div>
-            <div style="font-size: var(--of-font-size-xs); color: var(--of-color-neutral-7);">${(() => {
+            <div class="form-file-uploader-hint">${(() => {
             let reqText = this.getTranslatedValue('fields', field.key || field.id, 'fileRequirementsText', null, field.fileRequirementsText || this.translations.fileTypeRequirements);
             if (!field.fileRequirementsText) {
               const maxLimit = field.maxFileSizeMB !== undefined ? field.maxFileSizeMB : 5;
@@ -2115,9 +2259,11 @@ class OpenFormRenderer {
             }
             return esc(reqText);
           })()}</div>
-            <input type="file" id="${did('filepicker')}" style="display: none;" accept="${esc(field.acceptedTypes || OpenFormRenderer.DEFAULT_ACCEPTED_TYPES)}"${field.capture === 'camera' ? ' capture="environment"' : ''} />
+            <input type="file" id="${did('filepicker')}" hidden${field.multiple ? ' multiple' : ''} accept="${esc(field.acceptedTypes || OpenFormRenderer.DEFAULT_ACCEPTED_TYPES)}"${field.capture === 'camera' ? ' capture="environment"' : ''} />
           </div>
-          <div id="${did('filedetails')}" style="display: none;"></div>
+          ${field.multiple
+            ? `<ul id="${did('filelist')}" class="form-file-list" aria-labelledby="${did('label')}" hidden></ul>`
+            : `<div id="${did('filedetails')}" hidden></div>`}
           <input type="hidden" id="${did('input')}" ${field.required ? 'required' : ''} />
         `;
         break;
@@ -2132,7 +2278,7 @@ class OpenFormRenderer {
       case 'matrix':
         container.innerHTML = `
           <div class="form-matrix-wrapper">
-            <table class="form-matrix-table" id="${did('matrix')}"></table>
+            <table class="form-matrix-table" id="${did('matrix')}" aria-labelledby="${did('label')} ${did('required')}"></table>
           </div>
         `;
         this.loadMatrixWidget(field, container.querySelector('.form-matrix-table'));
@@ -2150,13 +2296,22 @@ class OpenFormRenderer {
       }
     }
 
+    // Groups, tables and buttons take no aria-required: their name ends in this text instead
+    if (['checkbox', 'matrix', 'file'].includes(field.type)) {
+      const requiredEl = document.createElement('span');
+      requiredEl.className = 'sr-only';
+      requiredEl.id = this._domId('required', field.id);
+      if (field.required) requiredEl.textContent = this.translations.requiredGroupLabel;
+      wrapper.insertBefore(requiredEl, container);
+    }
+
     // Required warning messages
     if (supportedType && !['header', 'paragraph'].includes(field.type)) {
       const errorEl = document.createElement('span');
       errorEl.className = 'form-error-message';
       errorEl.id = this._domId('error', field.id);
       errorEl.setAttribute('role', 'alert');
-      errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${esc(this.translations.requiredFieldBubble)}`;
+      errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${esc(this._requiredMessage(field))}`;
       wrapper.appendChild(errorEl);
     }
 
@@ -2339,11 +2494,6 @@ class OpenFormRenderer {
           radioInput.addEventListener('change', () => {
             this.answers[field.key] = opt.value;
             this.handleFieldChanged(field.key);
-
-            const wrapper = this._byId('wrapper', field.id);
-            if (wrapper) {
-              wrapper.classList.remove('is-invalid');
-            }
           });
         }
 
@@ -2413,11 +2563,6 @@ class OpenFormRenderer {
             }
             this.answers[field.key] = currentVals;
             this.handleFieldChanged(field.key);
-
-            const wrapper = this._byId('wrapper', field.id);
-            if (wrapper && currentVals.length > 0) {
-              wrapper.classList.remove('is-invalid');
-            }
           });
         }
 
@@ -2526,7 +2671,7 @@ class OpenFormRenderer {
 
           td.innerHTML = `
             <label class="form-matrix-radio-label" for="${esc(radioId)}">
-              <input type="radio" id="${esc(radioId)}" name="${esc(this._domId('matrix', `${field.id}-${row.key}`))}" value="${esc(opt.value)}" class="form-radio-input" aria-label="${esc(displayRowLabel)}: ${esc(displayOptLabel)}" ${isChecked ? 'checked' : ''} ${this.readOnly ? 'disabled' : ''} />
+              <input type="radio" id="${esc(radioId)}" name="${esc(this._domId('matrix', `${field.id}-${row.key}`))}" value="${esc(opt.value)}" class="form-radio-input" aria-label="${esc(displayRowLabel)}: ${esc(displayOptLabel)}" ${isChecked ? 'checked' : ''} ${this.readOnly ? 'disabled' : ''} aria-describedby="${esc(this._domId('error', field.id))}" />
               <span class="matrix-cell-mobile-text">${esc(displayOptLabel)}</span>
             </label>
           `;
@@ -2539,18 +2684,6 @@ class OpenFormRenderer {
               }
               this.answers[field.key][row.key] = opt.value;
               this.handleFieldChanged(field.key);
-
-              // Remove invalid warning classes if fully answered
-              const wrapper = this._byId('wrapper', field.id);
-              if (wrapper) {
-                const allRowsAnswered = (field.matrixRows || []).every(r => {
-                  const val = this.answers[field.key] && this.answers[field.key][r.key];
-                  return val !== undefined && val !== null && String(val).trim() !== '';
-                });
-                if (allRowsAnswered) {
-                  wrapper.classList.remove('is-invalid');
-                }
-              }
             });
           }
 
@@ -2661,11 +2794,6 @@ class OpenFormRenderer {
             }
 
             this.handleFieldChanged(field.key);
-
-            const wrapper = this._byId('wrapper', field.id);
-            if (wrapper && e.target.value.trim() !== '') {
-              wrapper.classList.remove('is-invalid');
-            }
           });
         }
       }
@@ -2685,14 +2813,16 @@ class OpenFormRenderer {
   /**
    * Reacts to an answer change: recalculates formulas, re-evaluates rules and notifies the
    * host. `changedFieldKey` may be an internal repeater sub-field key; the host always gets
-   * the top-level key (the repeater's).
+   * the top-level key (the repeater's). `isUserAction` false (a file finished loading) leaves
+   * the error message on screen.
    */
-  handleFieldChanged(changedFieldKey) {
+  handleFieldChanged(changedFieldKey, isUserAction = true) {
     if (this._destroyed || !this.schema) return;
     this.recalculateFormulas();
     this.evalBusinessRules();
     this._reactToPageRules();
-    this.notifyFieldChange(changedFieldKey);
+    this._refreshMarks(this.validateOn === 'change' ? c => c.key === changedFieldKey : null);
+    this.notifyFieldChange(changedFieldKey, isUserAction);
   }
 
   /**
@@ -2830,7 +2960,7 @@ class OpenFormRenderer {
    */
   hasNonDefaultValue(field) {
     // An upload still running (or failed) counts: hiding the field must abort it
-    if (field.type === 'file' && this._uploads[field.id]) return true;
+    if (field.type === 'file' && this._uploadIds(field).length > 0) return true;
     const val = this.answers[field.key];
     if (val === undefined || val === null) return false;
 
@@ -2845,7 +2975,7 @@ class OpenFormRenderer {
     } else if (field.type === 'matrix') {
       if (typeof val !== 'object') return true;
       return Object.values(val).some(v => v !== undefined && v !== null && v !== '');
-    } else if (field.type === 'checkbox') {
+    } else if (field.type === 'checkbox' || (field.type === 'file' && field.multiple)) {
       return Array.isArray(val) ? val.length > 0 : val !== '';
     } else {
       return val !== '';
@@ -2880,6 +3010,88 @@ class OpenFormRenderer {
   }
 
   /**
+   * clearRepeaterScopedKeys() for items that were removed, moved or replaced, called with the new
+   * items already in the answers: the uploads (and previews) of the items still there go with
+   * them to their new position. `newIndexOf(itemIndex, subField)` is undefined for the ones to stop.
+   */
+  _moveRepeaterFiles(field, oldCount, newIndexOf) {
+    const uploads = {};
+    const urls = {};
+    const bind = [];
+    for (let i = 0; i < oldCount; i++) {
+      this._subFieldsOf(field).filter(subField => subField.type === 'file').forEach(subField => {
+        const to = newIndexOf(i, subField);
+        if (to === undefined) return;
+        const from = this._scopedSubField(field, i, subField);
+        const dest = this._scopedSubField(field, to, subField);
+        [[this._uploads, uploads], [this._objectUrls, urls]].forEach(([all, kept]) => {
+          Object.keys(all).filter(id => OpenFormRenderer._isTargetId(id, from.id, true)).forEach(id => {
+            const newId = dest.id + id.slice(from.id.length);
+            kept[newId] = all[id];
+            delete all[id];
+            if (kept !== uploads) return;
+            Object.assign(kept[newId], { id: newId, field: dest });
+            bind.push([to, subField]);
+          });
+        });
+      });
+    }
+    this.clearRepeaterScopedKeys(field);
+    Object.assign(this._uploads, uploads);
+    Object.assign(this._objectUrls, urls);
+    // An upload may end while its page is not drawn
+    bind.forEach(([to, subField]) => this._bindScopedKey(field, this.answers[field.key][to], to, subField));
+  }
+
+  /**
+   * Which item of `next` each old item became, or undefined. An upload in the wrong item is worse
+   * than one that stops, so a match is never a guess: the item with equal answers, when both are
+   * the only ones with them. A list of the same length is also matched by position.
+   * `oldItems` has the versions a host may hold of each: as in onFieldChange and as in getAnswers().
+   */
+  _matchRepeaterItems(field, oldItems, next) {
+    const subFields = this._subFieldsOf(field).filter(subField => subField.key);
+    const textOf = item => JSON.stringify(subFields.map(subField => OpenFormRenderer._emptyToNull(item[subField.key])));
+    const oldTexts = oldItems.map(versions => versions.map(textOf));
+    const newTexts = next.map(textOf);
+    const sameLength = oldItems.length === next.length;
+    const newIndex = oldTexts.map((texts, i) => {
+      if (sameLength && texts.includes(newTexts[i])) return i;
+      const equal = newTexts.map((text, to) => (texts.includes(text) ? to : -1)).filter(to => to >= 0);
+      const twins = oldTexts.filter(other => other.some(text => texts.includes(text)));
+      return equal.length === 1 && twins.length === 1 ? equal[0] : undefined;
+    });
+    // Its answers changed in place, unless another item moved there
+    return sameLength ? newIndex.map((to, i) => (to === undefined && !newIndex.includes(i) ? i : to)) : newIndex;
+  }
+
+  static _emptyToNull(value) {
+    return value === undefined || value === '' || (Array.isArray(value) && value.length === 0) ? null : value;
+  }
+
+  /** The sub-fields of a repeater, in order. */
+  _subFieldsOf(field) {
+    return (field.rows || []).flatMap(row => (row.columns || []).map(col => col && col.field).filter(Boolean));
+  }
+
+  /**
+   * Internal getter/setter on this.answers so the shared widget, validation and rule code can
+   * address an item's sub-field by a flat key. It's non-enumerable: it never shows up in
+   * getAnswers(), callbacks or JSON.
+   */
+  _bindScopedKey(field, item, itemIndex, subField) {
+    const scopedKey = `sub-${field.id}-${itemIndex}-${subField.key}`;
+    Object.defineProperty(this.answers, scopedKey, {
+      get: () => item[subField.key],
+      set: (val) => { item[subField.key] = val; },
+      configurable: true,
+      enumerable: false
+    });
+    this._scopedKeyOwners.set(scopedKey, field.key);
+    return scopedKey;
+  }
+
+  /**
    * Resets the value of a hidden field in answers and synchronized its DOM inputs
    */
   clearFieldState(field) {
@@ -2906,6 +3118,8 @@ class OpenFormRenderer {
       });
     } else if (field.type === 'number') {
       this.answers[field.key] = null;
+    } else if (field.type === 'file' && field.multiple) {
+      this.answers[field.key] = [];
     } else {
       this.answers[field.key] = '';
     }
@@ -2920,7 +3134,7 @@ class OpenFormRenderer {
         checkbox.checked = this.answers[field.key];
       }
     } else if (field.type === 'repeater') {
-      const container = wrapper.querySelector('.form-repeater-container');
+      const container = wrapper.querySelector('.is-repeater-container');
       if (container) {
         container.innerHTML = '';
         this.renderRepeaterWidget(field, container);
@@ -2932,10 +3146,7 @@ class OpenFormRenderer {
       });
     } else if (field.type === 'signature') {
       const padState = this.signaturePads[field.id];
-      if (padState) {
-        padState.ctx.clearRect(0, 0, padState.canvas.width, padState.canvas.height);
-        padState.hasDrawn = false;
-      }
+      if (padState) padState.clear();
       const hiddenInput = this._byId('input', field.id, wrapper);
       if (hiddenInput) hiddenInput.value = '';
       const typeInput = this._byId('type-input', field.id, wrapper);
@@ -2944,14 +3155,7 @@ class OpenFormRenderer {
       this._abortUploads(field.id, true);
       this._revokePreviewUrls(field.id, true);
       delete this.uploadedFiles[field.id];
-      const details = this._byId('filedetails', field.id, wrapper);
-      const uploader = this._byId('uploader', field.id, wrapper);
-      const hiddenInput = this._byId('input', field.id, wrapper);
-      const picker = this._byId('filepicker', field.id, wrapper);
-      if (details) details.style.display = 'none';
-      if (uploader) uploader.style.display = 'flex';
-      if (hiddenInput) hiddenInput.value = '';
-      if (picker) picker.value = '';
+      this._showEmptyUploader(field);
     } else if (field.type === 'dropdown') {
       const select = wrapper.querySelector('select');
       if (select) {
@@ -3107,11 +3311,10 @@ class OpenFormRenderer {
         const scoped = this._scopedSubField(field, itemIndex, subField);
         const colEl = this.formEl.querySelector(`.form-column[data-field-id="${scoped.id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`);
         if (colEl) {
-          colEl.style.display = state.visible ? 'block' : 'none';
+          colEl.hidden = !state.visible;
           const rowEl = colEl.parentElement;
           if (rowEl && rowEl.classList.contains('renderer-row')) {
-            const anyVisible = Array.from(rowEl.children).some(c => c.style.display !== 'none');
-            rowEl.style.display = anyVisible ? 'grid' : 'none';
+            rowEl.hidden = Array.from(rowEl.children).every(c => c.hidden);
           }
         }
         this._applyStateToWrapper(scoped, state.required, state.disabled || parentDisabled, parentDisabled);
@@ -3196,6 +3399,9 @@ class OpenFormRenderer {
         }
       });
 
+      const requiredEl = this._byId('required', field.id, fieldWrapper);
+      if (requiredEl) requiredEl.textContent = isRequired ? this.translations.requiredGroupLabel : '';
+
       const reqInputs = fieldWrapper.querySelectorAll('input, select, textarea');
       reqInputs.forEach(input => {
         if (isRequired) {
@@ -3230,7 +3436,7 @@ class OpenFormRenderer {
       const isSecVisible = this.sectionVisibilityStates[section.sectionId];
       const sectionEl = this.formEl.querySelector(`.renderer-section[data-renderer-section-id="${section.sectionId}"]`);
       if (sectionEl) {
-        sectionEl.style.display = isSecVisible ? 'block' : 'none';
+        sectionEl.hidden = !isSecVisible;
       }
 
       (section.rows || []).forEach(row => {
@@ -3243,7 +3449,7 @@ class OpenFormRenderer {
 
           const colEl = this.formEl.querySelector(`.form-column[data-field-id="${field.id}"]`);
           if (colEl) {
-            colEl.style.display = overallVisible ? 'block' : 'none';
+            colEl.hidden = !overallVisible;
           }
 
           this._applyStateToWrapper(field, isRequired, isDisabled);
@@ -3253,7 +3459,7 @@ class OpenFormRenderer {
         const rowEl = this.formEl.querySelector(`.renderer-row[data-renderer-row-id="${row.rowId}"]`);
         if (rowEl) {
           const isRowVisible = (row.columns || []).some(col => col.field && this.fieldVisibilityStates[col.field.id] === true);
-          rowEl.style.display = isRowVisible ? 'grid' : 'none';
+          rowEl.hidden = !isRowVisible;
         }
       });
     });
@@ -3267,6 +3473,45 @@ class OpenFormRenderer {
   isFieldActiveInSchema(field, section) {
     const state = this.evaluateFieldState(field, section);
     return state.visible && !state.disabled;
+  }
+
+  /** Whether a signature image has no transparent background (e.g. a JPEG scan set by the host). */
+  static _isOpaqueImage(img) {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || 1;
+    canvas.height = img.naturalHeight || 1;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const right = canvas.width - 1;
+    const bottom = canvas.height - 1;
+    return [[0, 0], [right, 0], [0, bottom], [right, bottom]].every(([x, y]) => ctx.getImageData(x, y, 1, 1).data[3] !== 0);
+  }
+
+  /** The image to save: the strokes on the pad over the signature already stored, all in dark ink. */
+  static _signatureImage({ canvas, image, isOpaque }) {
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const ctx = copy.getContext('2d');
+    const drawStored = () => {
+      // Same place as `contain` gives it on screen (.form-signature-ink)
+      const ownWidth = image.naturalWidth || copy.width; // an SVG may have no size
+      const ownHeight = image.naturalHeight || copy.height;
+      const scale = Math.min(copy.width / ownWidth, copy.height / ownHeight);
+      const width = ownWidth * scale;
+      const height = ownHeight * scale;
+      ctx.drawImage(image, (copy.width - width) / 2, (copy.height - height) / 2, width, height);
+    };
+    ctx.drawImage(canvas, 0, 0);
+    if (image && !isOpaque) drawStored();
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = OpenFormRenderer.SIGNATURE_EXPORT_INK;
+    ctx.fillRect(0, 0, copy.width, copy.height);
+    if (image && isOpaque) {
+      ctx.globalCompositeOperation = 'destination-over';
+      drawStored();
+    }
+    return copy.toDataURL();
   }
 
   /**
@@ -3288,6 +3533,8 @@ class OpenFormRenderer {
     const canvas = this._byId('canvas', field.id, searchRoot);
     const clearBtn = this._byId('clear', field.id, searchRoot);
     const hiddenInput = this._byId('input', field.id, searchRoot);
+    const inkEl = this._byId('ink', field.id, searchRoot);
+    const typeInput = this._byId('type-input', field.id, searchRoot);
 
     if (!canvas) return;
 
@@ -3308,7 +3555,10 @@ class OpenFormRenderer {
       // crisp on high-density screens while pointer coordinates stay in CSS pixels.
       cssWidth: canvas.width,
       cssHeight: canvas.height,
-      source: null
+      source: null,
+      // The stored signature, once loaded. The canvas holds only what is not in it yet.
+      image: null,
+      isOpaque: false
     };
 
     this.signaturePads[field.id] = padState;
@@ -3321,15 +3571,24 @@ class OpenFormRenderer {
       padState.hasDrawn = true;
     }
 
+    const owner = field._repeater ? this.answers[field._repeater.key][field._repeater.itemIndex] : this.answers;
+    const ownKey = field._repeater ? field._repeater.subKey : field.key;
+    const rememberEntry = () => {
+      const entries = this._signatureEntries.get(owner) || {};
+      entries[ownKey] = { mode: padState.mode, name: typeInput ? typeInput.value : '', value: this.answers[field.key] };
+      this._signatureEntries.set(owner, entries);
+    };
+
+    // The ink of a stroke in progress; the stylesheet sets --of-signature-ink as the canvas' colour
+    const inkColor = () => window.getComputedStyle(canvas).color || '#1a1a1a';
     const applyStrokeStyle = () => {
-      ctx.strokeStyle = '#1a1a1a';
+      ctx.strokeStyle = inkColor();
       ctx.lineWidth = 2.5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
     };
 
-    // (Re)sizes the bitmap for the current CSS size and device pixel ratio, then repaints the
-    // stored signature scaled to fit.
+    // (Re)sizes the bitmap for the current CSS size and device pixel ratio (which empties it)
     const resizeCanvas = (width, height) => {
       const dpr = (window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
       padState.cssWidth = width;
@@ -3338,17 +3597,36 @@ class OpenFormRenderer {
       canvas.height = Math.round(height * dpr);
       if (typeof ctx.setTransform === 'function') ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       applyStrokeStyle();
-
-      const currentSignature = this.answers[field.key];
-      if (isDataImage(currentSignature)) {
-        const img = new Image();
-        img.onload = () => {
-          ctx.drawImage(img, 0, 0, padState.cssWidth, padState.cssHeight);
-        };
-        img.src = currentSignature;
-      }
     };
-    const clearPad = () => ctx.clearRect(0, 0, padState.cssWidth, padState.cssHeight);
+    const clearPad = () => {
+      ctx.clearRect(0, 0, padState.cssWidth, padState.cssHeight);
+      padState.image = null;
+      padState.hasDrawn = false;
+      inkEl.hidden = true;
+    };
+    padState.clear = clearPad;
+
+    // Moves the stored signature from the canvas to the ink element, where it is a mask over
+    // --of-signature-ink: a theme change recolours it at once, and it keeps its proportions.
+    const showStored = () => {
+      const stored = this.answers[field.key];
+      if (!isDataImage(stored)) return;
+      const img = new Image();
+      img.onload = () => {
+        if (this.signaturePads[field.id] !== padState || this.answers[field.key] !== stored) return;
+        padState.image = img;
+        padState.isOpaque = OpenFormRenderer._isOpaqueImage(img);
+        // Encoded: a stored value must not close the url() and add another address
+        const url = `url("${stored.replace(/["\\\n\r\f]/g, encodeURIComponent)}")`;
+        inkEl.classList.toggle('is-opaque', padState.isOpaque);
+        inkEl.style.setProperty('-webkit-mask-image', padState.isOpaque ? 'none' : url);
+        inkEl.style.setProperty('mask-image', padState.isOpaque ? 'none' : url);
+        inkEl.style.setProperty('background-image', padState.isOpaque ? url : 'none');
+        inkEl.hidden = false;
+        if (!padState.isDrawing) ctx.clearRect(0, 0, padState.cssWidth, padState.cssHeight);
+      };
+      img.src = stored;
+    };
 
     // ResizeObserver tracks dynamic canvas scaling rules. It stays alive for the life of the
     // pad (also after Clear); teardownSignaturePad disconnects it.
@@ -3365,6 +3643,7 @@ class OpenFormRenderer {
       // Fallback
       resizeCanvas(canvas.offsetWidth || 500, canvas.offsetHeight || 150);
     }
+    showStored();
 
     const getPos = (e) => {
       const rect = canvas.getBoundingClientRect();
@@ -3417,7 +3696,9 @@ class OpenFormRenderer {
       padState.source = null;
       padState.strokeChanged = false;
       if (strokeEnded && !this._destroyed) {
-        this.answers[field.key] = canvas.toDataURL();
+        this.answers[field.key] = OpenFormRenderer._signatureImage(padState);
+        rememberEntry();
+        showStored();
         this.handleFieldChanged(field.key);
       }
     };
@@ -3441,12 +3722,11 @@ class OpenFormRenderer {
       clearBtn.addEventListener('click', () => {
         if (this.fieldDisabledStates && this.fieldDisabledStates[field.id]) return;
         clearPad();
-        padState.hasDrawn = false;
         const hadValue = this.hasSignatureAnswer(this.answers[field.key]);
         this.answers[field.key] = '';
         hiddenInput.value = '';
-        const typeInput = this._byId('type-input', field.id);
         if (typeInput) typeInput.value = '';
+        rememberEntry();
         if (hadValue) this.handleFieldChanged(field.key);
       });
 
@@ -3454,48 +3734,38 @@ class OpenFormRenderer {
       const modeDrawBtn = this._byId('mode-draw', field.id, searchRoot);
       const modeTypeBtn = this._byId('mode-type', field.id, searchRoot);
       const typeContainer = this._byId('type-container', field.id, searchRoot);
-      const typeInput = this._byId('type-input', field.id, searchRoot);
       const indicator = this._byId('indicator', field.id, searchRoot);
 
       if (modeDrawBtn && modeTypeBtn && typeContainer && typeInput) {
-        modeDrawBtn.addEventListener('click', () => {
-          padState.mode = 'draw';
-          modeDrawBtn.classList.add('active');
-          modeDrawBtn.setAttribute('aria-pressed', 'true');
-          modeDrawBtn.style.background = 'var(--of-color-neutral-2)';
-          modeTypeBtn.classList.remove('active');
-          modeTypeBtn.setAttribute('aria-pressed', 'false');
-          modeTypeBtn.style.background = 'transparent';
-          typeContainer.style.display = 'none';
-          if (indicator) indicator.style.display = 'inline-flex';
-
+        const setMode = (mode) => {
+          padState.mode = mode;
+          [[modeDrawBtn, 'draw'], [modeTypeBtn, 'type']].forEach(([btn, name]) => {
+            btn.classList.toggle('active', name === mode);
+            btn.setAttribute('aria-pressed', String(name === mode));
+          });
+          typeContainer.hidden = mode !== 'type';
+          if (indicator) indicator.hidden = mode === 'type';
+        };
+        // Changing mode starts the signature again
+        const switchMode = (mode) => {
+          if (mode === padState.mode) return;
+          setMode(mode);
           clearPad();
-          padState.hasDrawn = false;
-          const hadValue = this.hasSignatureAnswer(this.answers[field.key]);
-          this.answers[field.key] = '';
-          hiddenInput.value = '';
-          if (hadValue) this.handleFieldChanged(field.key);
-        });
-
-        modeTypeBtn.addEventListener('click', () => {
-          padState.mode = 'type';
-          modeTypeBtn.classList.add('active');
-          modeTypeBtn.setAttribute('aria-pressed', 'true');
-          modeTypeBtn.style.background = 'var(--of-color-neutral-2)';
-          modeDrawBtn.classList.remove('active');
-          modeDrawBtn.setAttribute('aria-pressed', 'false');
-          modeDrawBtn.style.background = 'transparent';
-          typeContainer.style.display = 'block';
-          if (indicator) indicator.style.display = 'none';
-
-          clearPad();
-          padState.hasDrawn = false;
           const hadValue = this.hasSignatureAnswer(this.answers[field.key]);
           this.answers[field.key] = '';
           hiddenInput.value = '';
           typeInput.value = '';
+          rememberEntry();
           if (hadValue) this.handleFieldChanged(field.key);
-        });
+          else this._scheduleDraft(); // the draft keeps the mode
+        };
+        // After a redraw: the mode and name of this signature, or the mode chosen while it is empty
+        const entry = (this._signatureEntries.get(owner) || {})[ownKey];
+        const isSame = !!entry && entry.value === this.answers[field.key];
+        setMode(isSame || (entry && !this.hasSignatureAnswer(this.answers[field.key])) ? entry.mode : field.signatureMode || 'draw');
+        if (isSame) typeInput.value = entry.name;
+        modeDrawBtn.addEventListener('click', () => switchMode('draw'));
+        modeTypeBtn.addEventListener('click', () => switchMode('type'));
 
         const paintTypedSignature = (e) => {
           if (padState.mode !== 'type') return;
@@ -3506,13 +3776,13 @@ class OpenFormRenderer {
           if (val) {
             padState.hasDrawn = true;
             ctx.font = `italic 40px ${OpenFormRenderer.HANDWRITING_FONT_STACK}`;
-            ctx.fillStyle = "#1a1a1a";
+            ctx.fillStyle = inkColor();
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(val, padState.cssWidth / 2, padState.cssHeight / 2);
 
-            const dataUrl = canvas.toDataURL();
-            this.answers[field.key] = dataUrl;
+            this.answers[field.key] = OpenFormRenderer._signatureImage(padState);
+            showStored();
             hiddenInput.value = this.translations.signatureInputVal;
 
             const wrapper = this._byId('wrapper', field.id);
@@ -3522,10 +3792,10 @@ class OpenFormRenderer {
               if (inputEl) inputEl.removeAttribute('aria-invalid');
             }
           } else {
-            padState.hasDrawn = false;
             this.answers[field.key] = '';
             hiddenInput.value = '';
           }
+          rememberEntry();
           this.handleFieldChanged(field.key);
         };
 
@@ -3555,50 +3825,35 @@ class OpenFormRenderer {
     if (!searchRoot) return;
     const uploader = this._byId('uploader', field.id, searchRoot);
     const picker = this._byId('filepicker', field.id, searchRoot);
-    const details = this._byId('filedetails', field.id, searchRoot);
-    const hiddenInput = this._byId('input', field.id, searchRoot);
 
     if (!uploader || !picker) return;
 
     // Restore uploaded file states in multi-page jumps/pre-population
     const existingFile = this.answers[field.key];
-    if (existingFile && existingFile.name && !this.uploadedFiles[field.id]) {
+    if (!field.multiple && existingFile && existingFile.name && !this.uploadedFiles[field.id]) {
       this.uploadedFiles[field.id] = existingFile;
     }
+    const hasFiles = field.multiple ? this._filesOf(field).length > 0 : !!this.uploadedFiles[field.id];
 
-    if (this.readOnly) {
-      const file = this.uploadedFiles[field.id];
-      if (file) {
-        uploader.style.display = 'none';
-        details.style.display = 'flex';
-        details.className = 'form-file-details is-readonly';
-        details.innerHTML = this.renderFileDetailsHTML(file, true, field.id);
-        hiddenInput.value = file.name;
-        this.bindFileEvents(details, file, field, hiddenInput, uploader, true);
-      } else {
-        uploader.style.display = 'flex';
-        uploader.className = 'form-file-uploader is-readonly';
-        uploader.innerHTML = `
-          ${OpenFormRenderer.icon('file', '', 'margin-bottom: var(--of-space-s);')}
-          <div style="font-size: var(--of-font-size-s); color: var(--of-color-neutral-6);">${OpenFormRenderer.escapeHtml(this.translations.fileNoneUploaded)}</div>
-        `;
-      }
+    if (this.readOnly && !hasFiles) {
+      uploader.classList.add('is-readonly');
+      uploader.innerHTML = `
+        ${OpenFormRenderer.icon('file')}
+        <div class="form-file-empty">${OpenFormRenderer.escapeHtml(this.translations.fileNoneUploaded)}</div>
+      `;
       return;
     }
 
-    // Restore uploaded file states in multi-page jumps (an upload still in flight, or one that
-    // failed, is shown again from its state: it survives page changes and repeater redraws)
-    if (this._uploads[field.id]) {
+    // An upload still in flight, or one that failed, is shown again from its state: it survives
+    // page changes and repeater redraws
+    if (field.multiple) {
+      this._paintFileList(field, searchRoot);
+    } else if (!this.readOnly && this._uploads[field.id]) {
       this._paintUploadState(field, searchRoot);
-    } else if (this.uploadedFiles[field.id]) {
-      const file = this.uploadedFiles[field.id];
-      uploader.style.display = 'none';
-      details.style.display = 'flex';
-      details.className = 'form-file-details';
-      details.innerHTML = this.renderFileDetailsHTML(file, false, field.id);
-      hiddenInput.value = file.name;
-      this.bindFileEvents(details, file, field, hiddenInput, uploader, false);
+    } else if (hasFiles) {
+      this._showStoredFile(field, this.uploadedFiles[field.id], searchRoot);
     }
+    if (this.readOnly) return;
 
     // Keyboard operability: uploader is a plain div acting as a button (role="button"
     // tabindex="0" set at render time) since it needs to host drag-and-drop too — native
@@ -3657,34 +3912,33 @@ class OpenFormRenderer {
       // Nothing to drop on a host-captured field: the host obtains the file
       if (this._usesHostCapture(field)) return;
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        const dropped = e.dataTransfer.files[0];
+        const dropped = Array.from(e.dataTransfer.files).slice(0, field.multiple ? undefined : 1);
         // The picker filters through its `accept` attribute; a drop bypasses that, so apply the same rule
-        if (!OpenFormRenderer._matchesAccept(dropped, field.acceptedTypes || OpenFormRenderer.DEFAULT_ACCEPTED_TYPES)) {
-          this.showToast(this.translations.fileTypeNotAllowedError, true);
-          return;
-        }
-        this.handleFileUpload(field, dropped);
+        const accepted = dropped.filter(file => OpenFormRenderer._matchesAccept(file, field.acceptedTypes || OpenFormRenderer.DEFAULT_ACCEPTED_TYPES));
+        if (accepted.length > 0) this.handleFileUpload(field, field.multiple ? accepted : accepted[0]);
+        if (accepted.length < dropped.length) this._refuseFile(field, 'fileType', this.translations.fileTypeNotAllowedError);
       }
     });
 
     picker.addEventListener('change', (e) => {
       if (e.target.files && e.target.files.length > 0) {
-        this.handleFileUpload(field, e.target.files[0]);
+        this.handleFileUpload(field, field.multiple ? Array.from(e.target.files) : e.target.files[0]);
       }
     });
   }
 
+  /** Takes the picked or dropped file (a `multiple` field also takes an array of them). */
   handleFileUpload(field, file) {
-    const uploader = this._byId('uploader', field.id);
-    const details = this._byId('filedetails', field.id);
+    this._clearErrorToasts();
+    if (field.multiple) {
+      this._addFiles(field, Array.isArray(file) ? file : [file]);
+      return;
+    }
     const hiddenInput = this._byId('input', field.id);
     const picker = this._byId('filepicker', field.id);
 
-    const maxLimit = field.maxFileSizeMB !== undefined ? field.maxFileSizeMB : 5;
-    if (file.size > maxLimit * 1024 * 1024) {
-      let errorMsg = this.translations.fileTooLargeError;
-      errorMsg = errorMsg.replace('5MB', `${maxLimit}MB`).replace('5 MB', `${maxLimit} MB`);
-      this.showToast(errorMsg, true);
+    if (!this._fitsMaxSize(field, file)) {
+      this._showFileTooLarge(field);
       return;
     }
 
@@ -3696,36 +3950,218 @@ class OpenFormRenderer {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
+    this._readFile(file).then(fileObj => {
       // The form may have been redrawn, re-rendered or destroyed while the file was read
-      if (this._destroyed || !hiddenInput || !this.formEl.contains(hiddenInput)) return;
-      const base64Content = e.target.result;
+      if (!fileObj || this._destroyed || !hiddenInput || !this.formEl.contains(hiddenInput)) return;
+      this._storeFile(field, fileObj);
+    });
+  }
 
-      const fileObj = {
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        content: base64Content
+  _maxFileSizeMB(field) {
+    return field.maxFileSizeMB !== undefined ? field.maxFileSizeMB : 5;
+  }
+
+  _fitsMaxSize(field, file) {
+    return !(file.size > this._maxFileSizeMB(field) * 1024 * 1024);
+  }
+
+  _showFileTooLarge(field) {
+    const maxLimit = this._maxFileSizeMB(field);
+    this._refuseFile(field, 'fileSize', this.translations.fileTooLargeError.replace('5MB', `${maxLimit}MB`).replace('5 MB', `${maxLimit} MB`));
+  }
+
+  /** Tells the user (or the host's onMessage) why a file was not taken. */
+  _refuseFile(field, reason, message) {
+    this.showToast(message, true, { reason, key: this._publicField(field).key });
+  }
+
+  /** Reads a file into the Base64 answer `{ name, size, type, content }`; null when it can't be read. */
+  _readFile(file) {
+    return new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve({ name: file.name, size: file.size, type: file.type, content: e.target.result });
+      reader.onerror = () => {
+        console.warn(`OpenFormRenderer: could not read "${file.name}":`, reader.error);
+        resolve(null);
       };
+      reader.readAsDataURL(file);
+    });
+  }
 
+  /** Makes `fileObj` the answer of a file field (a `multiple` one: adds it, or an array, to the list at `index`) and shows it. */
+  _storeFile(field, fileObj, index = Infinity) {
+    if (field.multiple) {
+      const files = this._filesOf(field);
+      files.splice(index, 0, ...[].concat(fileObj));
+      this.answers[field.key] = files;
+      this._paintFileList(field);
+    } else {
       this.uploadedFiles[field.id] = fileObj;
       this.answers[field.key] = fileObj;
-      hiddenInput.value = file.name;
+      this._showStoredFile(field, fileObj);
+    }
+    // The user acted when picking: a message about the files refused then stays
+    this.handleFieldChanged(field.key, false);
+  }
 
-      uploader.style.display = 'none';
-      details.style.display = 'flex';
-      details.className = 'form-file-details';
-      details.innerHTML = this.renderFileDetailsHTML(fileObj, false, field.id);
+  // ---- `multiple` file fields ------------------------------------------------------------
 
-      const wrapper = this._byId('wrapper', field.id);
-      if (wrapper) wrapper.classList.remove('is-invalid');
+  /** Key of one file of a `multiple` field in _uploads / _objectUrls (`\0` can't clash with a field id). */
+  _fileId(field, n) {
+    return `${field.id}\u0000${n}`;
+  }
 
-      this.bindFileEvents(details, fileObj, field, hiddenInput, uploader, false);
-      this.handleFieldChanged(field.key);
-    };
+  /** The stored files of a `multiple` field (a new array). */
+  _filesOf(field) {
+    return OpenFormRenderer._toFileList(this.answers[field.key]);
+  }
 
-    reader.readAsDataURL(file);
+  /** What identifies a file the host got from us and gives back as a copy (setValue, print). */
+  _fileCopyKey(file) {
+    return JSON.stringify(Object.assign({}, file, { content: undefined }));
+  }
+
+  /** The number of the upload a stored file came from; undefined for any other file. */
+  _fileSeq(file) {
+    return this._fileSeqs.get(file) || this._fileSeqs.get(this._fileCopyKey(file));
+  }
+
+  /**
+   * The rows of a `multiple` field in the order the files were chosen: `{ file, seq }` for the
+   * stored ones (which keep the answer's order), `{ uploadId, seq }` for uploads in flight or failed.
+   */
+  _fileRows(field) {
+    const uploads = (this.readOnly ? [] : this._uploadIds(field))
+      .map(uploadId => ({ uploadId, seq: this._uploads[uploadId].seq }))
+      .sort((a, b) => a.seq - b.seq);
+    const rows = [];
+    this._filesOf(field).forEach(file => {
+      const seq = this._fileSeq(file);
+      while (uploads.length > 0 && uploads[0].seq < seq) rows.push(uploads.shift());
+      rows.push({ file, seq });
+    });
+    return rows.concat(uploads);
+  }
+
+  /** Keys in _uploads that belong to a file field: uploads in flight or failed. */
+  _uploadIds(field) {
+    return Object.keys(this._uploads).filter(id => OpenFormRenderer._isTargetId(id, field.id, true));
+  }
+
+  /** How many files a `multiple` field still takes; uploads in flight or failed hold their place. */
+  _fileRoom(field) {
+    if (!field.maxFiles) return Infinity;
+    return Math.max(0, field.maxFiles - this._filesOf(field).length - this._uploadIds(field).length);
+  }
+
+  _showMaxFilesError(field) {
+    this._refuseFile(field, 'maxFiles', this.translations.maxFilesError.replace('{n}', String(field.maxFiles)));
+  }
+
+  /** Adds files to a `multiple` field: the ones that are small enough, up to maxFiles. */
+  _addFiles(field, files) {
+    const picker = this._byId('filepicker', field.id);
+    if (picker) picker.value = '';
+    const fitting = files.filter(file => this._fitsMaxSize(field, file));
+    if (fitting.length < files.length) this._showFileTooLarge(field);
+    const taken = fitting.slice(0, this._fileRoom(field));
+    if (taken.length < fitting.length) this._showMaxFilesError(field);
+    if (taken.length === 0) return;
+
+    if (this.uploadProvider) {
+      taken.forEach(file => this._startUpload(field, file));
+      return;
+    }
+    const hiddenInput = this._byId('input', field.id);
+    // Read together, so they are stored in the order they were picked, as one change
+    Promise.all(taken.map(file => this._readFile(file))).then(read => {
+      if (this._destroyed || !hiddenInput || !this.formEl.contains(hiddenInput)) return;
+      const ready = read.filter(Boolean);
+      // Another pick may have been stored meanwhile
+      const kept = ready.slice(0, this._fileRoom(field));
+      if (kept.length < ready.length) this._showMaxFilesError(field);
+      if (kept.length > 0) this._storeFile(field, kept);
+    });
+  }
+
+  /** Draws the rows of a `multiple` field: its stored files and its uploads in flight or failed. */
+  _paintFileList(field, root = this.formEl) {
+    const list = this._byId('filelist', field.id, root);
+    const uploader = this._byId('uploader', field.id, root);
+    const hiddenInput = this._byId('input', field.id, root);
+    if (!list) return;
+    // The rows are drawn again: the focus stays on the same control of the same file
+    const focused = document.activeElement;
+    const drawnBefore = Array.from(list.children);
+    const focusedRow = drawnBefore.findIndex(row => row.contains(focused));
+    const rows = this._fileRows(field);
+
+    list.innerHTML = '';
+    rows.forEach(({ file, uploadId, seq }) => {
+      const item = document.createElement('li');
+      const row = document.createElement('div');
+      item._fileRowKey = seq || file;
+      item.appendChild(row);
+      list.appendChild(item);
+      if (uploadId) {
+        this._fillUploadRow(row, field, uploadId);
+        return;
+      }
+      this._fillFileRow(row, field, file, this._fileId(field, seq));
+      // Several rows: each button says which file it is for
+      row.querySelectorAll('.form-file-download-btn, .form-file-delete-btn').forEach(btn => btn.setAttribute('aria-label', `${btn.title}: ${file.name}`));
+    });
+    list.hidden = rows.length === 0;
+
+    const capturing = rows.some(({ uploadId }) => uploadId && this._uploads[uploadId].capture && this._uploads[uploadId].status === 'uploading');
+    if (uploader) uploader.hidden = this.readOnly || capturing || this._fileRoom(field) === 0;
+    if (hiddenInput) hiddenInput.value = this._filesOf(field).map(file => file.name).join(', ');
+    this._markFileControl(list.closest('.form-input-wrapper'));
+
+    const drawn = Array.from(list.children);
+    if (focusedRow >= 0) {
+      const same = drawn.find(row => row._fileRowKey === drawnBefore[focusedRow]._fileRowKey);
+      if (same) {
+        this._focusFileRow(same, focused.className);
+        return;
+      }
+      // Its file is gone: the row now at the same position
+      const row = drawn[Math.min(focusedRow, drawn.length - 1)];
+      const target = (row && row.querySelector('button')) || uploader;
+      if (target) target.focus();
+    } else if (uploader && uploader.hidden && uploader === focused) {
+      // The list is full: from the drop zone to the file just added
+      const added = drawn.find(row => !drawnBefore.some(old => old._fileRowKey === row._fileRowKey));
+      if (added) this._focusFileRow(added);
+    }
+  }
+
+  /** The controls of a file's row (or of several rows), in order. */
+  static _fileControls(row) {
+    return Array.from(row.querySelectorAll('.form-file-details [tabindex="0"], .form-file-details a, .form-file-details button'));
+  }
+
+  /** Focuses the control of a file's row with this class, or its first one. */
+  _focusFileRow(row, className = '') {
+    const controls = OpenFormRenderer._fileControls(row);
+    const target = controls.find(el => el.className === className) || controls[0];
+    if (target) target.focus();
+  }
+
+  /**
+   * The error of a file field goes on the control _focusWrapper would focus: the drop zone or,
+   * when it is hidden, the first control of the first row that is not the download link.
+   */
+  _markFileControl(wrapper) {
+    const uploader = wrapper && wrapper.querySelector('.form-file-uploader');
+    if (!uploader) return;
+    const controls = OpenFormRenderer._fileControls(wrapper);
+    [uploader, ...controls].forEach(el => el.removeAttribute('aria-invalid'));
+    controls.forEach(el => el.removeAttribute('aria-describedby'));
+    const control = uploader.hidden ? controls.find(el => el.tagName !== 'A') : uploader;
+    if (!control || !wrapper.classList.contains('is-invalid')) return;
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', uploader.getAttribute('aria-describedby'));
   }
 
   // ---- uploadProvider ------------------------------------------------------------------
@@ -3743,19 +4179,31 @@ class OpenFormRenderer {
     return copy;
   }
 
-  /** True while an upload for this field id is in flight (a failed one no longer blocks). */
-  _isUploadPending(fieldId) {
-    const state = this._uploads[fieldId];
-    return !!state && state.status === 'uploading';
+  /**
+   * What a file field's uploads add to validation, required or not: an error while one is in flight,
+   * or while a failed one is still shown (until Retry succeeds or it is removed). null for neither.
+   */
+  _uploadError(fieldId) {
+    const statuses = this._uploadIds({ id: fieldId }).map(id => this._uploads[id].status);
+    if (statuses.includes('uploading')) return { type: 'uploadPending', message: this.translations.uploadInProgressError };
+    if (statuses.includes('error')) return { type: 'uploadFailed', message: this.translations.uploadFailedError };
+    return null;
   }
 
   /**
-   * Aborts in-flight uploads (their `signal`) and forgets uploads that failed. `target` is a
-   * field id (with `exact`) or an id prefix (repeater items); no target means all of them.
+   * Whether an _uploads / _objectUrls key is targeted: `target` is a field id (with `exact`: the
+   * field's own entry, or every file of a `multiple` one) or an id prefix (repeater items); no
+   * target means all of them.
    */
+  static _isTargetId(id, target, exact) {
+    if (target === undefined) return true;
+    return exact ? id === target || id.startsWith(`${target}\u0000`) : id.startsWith(target);
+  }
+
+  /** Aborts in-flight uploads (their `signal`) and forgets uploads that failed (see _isTargetId). */
   _abortUploads(target, exact = false) {
     Object.keys(this._uploads).forEach(id => {
-      if (target !== undefined && !(exact ? id === target : id.startsWith(target))) return;
+      if (!OpenFormRenderer._isTargetId(id, target, exact)) return;
       const state = this._uploads[id];
       delete this._uploads[id];
       if (state && state.controller && !state.controller.signal.aborted) {
@@ -3767,7 +4215,7 @@ class OpenFormRenderer {
   /** Revokes session preview object URLs (same targeting as _abortUploads). */
   _revokePreviewUrls(target, exact = false) {
     Object.keys(this._objectUrls).forEach(id => {
-      if (target !== undefined && !(exact ? id === target : id.startsWith(target))) return;
+      if (!OpenFormRenderer._isTargetId(id, target, exact)) return;
       const url = this._objectUrls[id];
       delete this._objectUrls[id];
       try {
@@ -3807,32 +4255,36 @@ class OpenFormRenderer {
 
   /** Asks the host app to capture the file for a `capture: "host"` field. */
   _startCapture(field) {
+    this._clearErrorToasts();
     this._startUpload(field, null, true);
   }
 
   /** Starts (or restarts, on Retry) the upload of `file` for a file field. Nothing here touches the answers until it succeeds. */
-  _startUpload(field, file, capture = false) {
+  _startUpload(field, file, capture = false, seq = ++this._uploadSeq) {
     if (this._destroyed || !(capture ? this.captureProvider : this.uploadProvider)) return;
-    this._abortUploads(field.id, true);
+    const id = field.multiple ? this._fileId(field, seq) : field.id;
+    this._abortUploads(id, true);
 
     const controller = typeof AbortController === 'function' ? new AbortController() : { signal: { aborted: false }, abort() { this.signal.aborted = true; } };
-    const state = { file, capture, controller, status: 'uploading', progress: 0, error: '' };
-    this._uploads[field.id] = state;
+    // `id` and `field` change when its repeater item moves (_moveRepeaterFiles)
+    const state = { id, field, file, capture, seq, controller, status: 'uploading', progress: 0, error: '' };
+    this._uploads[id] = state;
 
     const context = {
       field: this._publicField(field),
       locale: this.locale,
       signal: controller.signal,
       onProgress: (fraction) => {
-        if (this._uploads[field.id] !== state || state.status !== 'uploading') return;
+        if (this._uploads[state.id] !== state || state.status !== 'uploading') return;
         const value = Number(fraction);
         if (!isFinite(value)) return;
         state.progress = Math.min(1, Math.max(0, value));
-        this._updateUploadProgress(field, state);
+        this._updateUploadProgress(state);
       }
     };
 
     this._paintUploadState(field);
+    this._refreshMarks();
 
     let request;
     try {
@@ -3841,34 +4293,67 @@ class OpenFormRenderer {
       request = Promise.reject(err);
     }
     // A cancelled, replaced or destroyed upload is ignored, however the provider settles
-    const isCurrent = () => !this._destroyed && this._uploads[field.id] === state && !controller.signal.aborted;
+    const isCurrent = () => !this._destroyed && this._uploads[state.id] === state && !controller.signal.aborted;
     const fail = (err) => {
       if (!isCurrent()) return;
+      if (capture && err && err.name === 'AbortError') {
+        this._cancelCapture(state);
+        return;
+      }
       console.warn(capture ? `OpenFormRenderer: captureProvider failed for "${field.key}":` : `OpenFormRenderer: uploadProvider failed for "${file && file.name}":`, err);
       state.status = 'error';
       state.error = (err && typeof err.message === 'string' && err.message.trim()) || (typeof err === 'string' && err.trim()) || this.translations.uploadFailedDefault;
-      this._paintUploadState(field);
+      this._paintUploadState(state.field);
+      this._refreshMarks();
     };
     request.then(
       (reference) => {
         if (!isCurrent()) {
           // Cancelled, replaced, re-rendered, hidden or destroyed meanwhile: the host may have stored it
-          this._notifyFileRemoved(reference, field, 'discarded');
+          this._notifyFileRemoved(reference, state.field, 'discarded');
+          return;
+        }
+        if (capture && (reference === null || reference === undefined)) {
+          this._cancelCapture(state);
           return;
         }
         if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
           fail(new Error(this.translations.uploadFailedDefault));
           return;
         }
-        this._completeUpload(field, state, reference);
+        this._completeUpload(state, reference);
       },
       fail
     );
   }
 
+  /** The person closed the camera: the field is as if the capture had never started, with no event. */
+  _cancelCapture({ id, field, rowEl }) {
+    const hadFocus = !!rowEl && rowEl.contains(document.activeElement);
+    delete this._uploads[id];
+    this._showWithoutUpload(field);
+    const uploader = this._byId('uploader', field.id);
+    if (hadFocus && uploader && !uploader.hidden) uploader.focus();
+  }
+
+  /** Draws a field again once an upload of it was forgotten: a file it already held stays. */
+  _showWithoutUpload(field) {
+    const stored = field.multiple ? null : this.uploadedFiles[field.id];
+    if (stored) {
+      this._updateStepStates();
+      this._showStoredFile(field, stored);
+    } else {
+      this._showEmptyUploader(field);
+    }
+    this._refreshMarks();
+  }
+
   /** The provider resolved: keep only its reference in the answers, preview the image from an object URL. */
-  _completeUpload(field, state, reference) {
-    delete this._uploads[field.id];
+  _completeUpload(state, reference) {
+    const { field, id: uploadId } = state;
+    // Its row's place among the stored files
+    const index = field.multiple ? this._fileRows(field).filter(row => row.file || row.uploadId === uploadId).findIndex(row => row.uploadId) : 0;
+    delete this._uploads[uploadId];
     const file = state.file;
     const stored = file
       ? Object.assign({ name: file.name, size: file.size, type: file.type }, reference)
@@ -3878,18 +4363,16 @@ class OpenFormRenderer {
     const previous = this.uploadedFiles[field.id];
     if (previous && previous !== stored) this._notifyFileRemoved(previous, field, 'replaced');
 
-    this._revokePreviewUrls(field.id, true);
-    if (file && String(file.type || '').startsWith('image/') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-      try { this._objectUrls[field.id] = URL.createObjectURL(file); } catch (e) { /* the preview is optional */ }
+    if (field.multiple) {
+      this._fileSeqs.set(stored, state.seq);
+      this._fileSeqs.set(this._fileCopyKey(stored), state.seq);
     }
-
-    this.uploadedFiles[field.id] = stored;
-    this.answers[field.key] = stored;
-    this._showStoredFile(field, stored);
-
-    const wrapper = this._byId('wrapper', field.id);
-    if (wrapper) wrapper.classList.remove('is-invalid');
-    this.handleFieldChanged(field.key);
+    // For a `multiple` field uploadId is this file's own, so it also keys its preview
+    this._revokePreviewUrls(uploadId, true);
+    if (file && String(file.type || '').startsWith('image/') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try { this._objectUrls[uploadId] = URL.createObjectURL(file); } catch (e) { /* the preview is optional */ }
+    }
+    this._storeFile(field, stored, index);
   }
 
   /** Shows a completed file (name, size, preview, delete) if its field is on screen. */
@@ -3899,31 +4382,65 @@ class OpenFormRenderer {
     const hiddenInput = this._byId('input', field.id, root);
     if (!details) return;
     if (hiddenInput) hiddenInput.value = fileObj.name;
-    if (uploader) uploader.style.display = 'none';
-    details.style.display = 'flex';
-    details.className = 'form-file-details';
-    details.innerHTML = this.renderFileDetailsHTML(fileObj, false, field.id);
-    this.bindFileEvents(details, fileObj, field, hiddenInput, uploader, false);
+    this._showSingleRow(uploader, details, () => this._fillFileRow(details, field, fileObj, field.id));
   }
 
-  /** Puts a field back to its empty drop zone. */
+  /** Swaps the drop zone (or the previous row) of a single file field for the row `fill` draws, with the focus. */
+  _showSingleRow(uploader, details, fill) {
+    const focused = document.activeElement;
+    const hadFocus = !!focused && (focused === uploader || details.contains(focused));
+    details.hidden = false;
+    fill();
+    if (uploader) uploader.hidden = true;
+    this._markFileControl(details.closest('.form-input-wrapper'));
+    if (hadFocus) this._focusFileRow(details.parentNode, focused.className);
+  }
+
+  /** Fills a row with a stored file; `previewId` is its key in _objectUrls. */
+  _fillFileRow(row, field, file, previewId) {
+    row.className = `form-file-details${this.readOnly ? ' is-readonly' : ''}`;
+    row.innerHTML = this.renderFileDetailsHTML(file, this.readOnly, previewId);
+    this.bindFileEvents(row, file, field, previewId);
+  }
+
+  /** Puts a field back to its empty drop zone (a `multiple` one: redraws what it still holds). */
   _showEmptyUploader(field) {
+    this._updateStepStates();
+    if (field.multiple) {
+      this._paintFileList(field);
+      return;
+    }
     const uploader = this._byId('uploader', field.id);
     const details = this._byId('filedetails', field.id);
     const hiddenInput = this._byId('input', field.id);
     const picker = this._byId('filepicker', field.id);
-    if (details) { details.style.display = 'none'; details.innerHTML = ''; }
-    if (uploader) uploader.style.display = 'flex';
+    const hadFocus = !!details && details.contains(document.activeElement);
+    if (details) { details.hidden = true; details.innerHTML = ''; }
+    if (uploader) {
+      uploader.hidden = false;
+      this._markFileControl(uploader.closest('.form-input-wrapper'));
+      if (hadFocus) uploader.focus();
+    }
     if (hiddenInput) hiddenInput.value = '';
     if (picker) picker.value = '';
   }
 
   /** Paints the in-flight / failed state of a field's upload, with its Cancel / Retry controls. */
   _paintUploadState(field, root = this.formEl) {
-    const state = this._uploads[field.id];
+    if (root === this.formEl) this._updateStepStates();
+    if (field.multiple) {
+      this._paintFileList(field, root);
+      return;
+    }
     const uploader = this._byId('uploader', field.id, root);
     const details = this._byId('filedetails', field.id, root);
-    if (!state || !details) return;
+    if (!this._uploads[field.id] || !details) return;
+    this._showSingleRow(uploader, details, () => this._fillUploadRow(details, field, field.id));
+  }
+
+  _fillUploadRow(details, field, uploadId) {
+    const state = this._uploads[uploadId];
+    state.rowEl = details;
     const esc = OpenFormRenderer.escapeHtml;
     const t = this.translations;
     const isError = state.status === 'error';
@@ -3931,8 +4448,6 @@ class OpenFormRenderer {
     const percent = Math.round(state.progress * 100);
     const label = t.uploadProgressLabel.replace('{name}', name);
 
-    if (uploader) uploader.style.display = 'none';
-    details.style.display = 'flex';
     details.className = `form-file-details ${isError ? 'is-upload-error' : 'is-uploading'}`;
     details.innerHTML = `
       <div class="form-file-details-left form-file-upload-info">
@@ -3942,7 +4457,7 @@ class OpenFormRenderer {
           <div class="form-file-upload-error" role="alert">${esc(state.error)}</div>
           ` : `
           <div class="form-file-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="${esc(label)}">
-            <div class="form-file-progress-bar" style="width: ${percent}%;"></div>
+            <div class="form-file-progress-bar"></div>
           </div>
           <div class="form-file-upload-meta">${state.file ? `<span class="form-file-upload-size">${esc(this.formatFileSize(state.file.size))}</span> ` : ''}<span class="form-file-upload-percent">${percent}%</span></div>
           `}
@@ -3952,7 +4467,7 @@ class OpenFormRenderer {
         ${isError ? `
         <button type="button" class="pg-btn pg-btn-secondary form-file-retry-btn">${esc(t.uploadRetryLabel)}</button>
         <button type="button" class="form-file-delete-btn form-file-dismiss-btn" title="${esc(t.fileDeleteTitle)}" aria-label="${esc(t.fileDeleteTitle)}">
-          ${OpenFormRenderer.icon('trash-2', '', 'width: 14px; height: 14px;')}
+          ${OpenFormRenderer.icon('trash-2')}
         </button>
         ` : `
         <button type="button" class="pg-btn pg-btn-secondary form-file-cancel-btn">${esc(t.uploadCancelLabel)}</button>
@@ -3960,27 +4475,21 @@ class OpenFormRenderer {
       </div>
     `;
 
-    const cancelBtn = details.querySelector('.form-file-cancel-btn');
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', () => {
-        this._abortUploads(field.id, true);
-        this._showEmptyUploader(field);
-      });
-    }
+    const bar = details.querySelector('.form-file-progress-bar');
+    if (bar) bar.style.width = `${percent}%`; // the value, not a look: the only inline style of the row
+
     const retryBtn = details.querySelector('.form-file-retry-btn');
-    if (retryBtn) retryBtn.addEventListener('click', () => this._startUpload(field, state.file, state.capture));
-    const dismissBtn = details.querySelector('.form-file-dismiss-btn');
-    if (dismissBtn) {
-      dismissBtn.addEventListener('click', () => {
-        this._abortUploads(field.id, true);
-        this._showEmptyUploader(field);
-      });
-    }
+    if (retryBtn) retryBtn.addEventListener('click', () => this._startUpload(field, state.file, state.capture, state.seq));
+    // Cancel an upload, or dismiss one that failed
+    details.querySelector('.form-file-cancel-btn, .form-file-dismiss-btn').addEventListener('click', () => {
+      this._abortUploads(uploadId, true);
+      this._showWithoutUpload(field);
+    });
   }
 
   /** Progress ticks only touch the bar: no re-render and no onFieldChange. */
-  _updateUploadProgress(field, state) {
-    const details = this._byId('filedetails', field.id);
+  _updateUploadProgress(state) {
+    const details = state.rowEl;
     if (!details) return;
     const percent = Math.round(state.progress * 100);
     const bar = details.querySelector('.form-file-progress');
@@ -3994,7 +4503,7 @@ class OpenFormRenderer {
   /**
    * Triggers beautiful fullscreen image lightboxes for images, and native direct downloads for documents
    */
-  handleAttachmentClick(file, previewUrl = '') {
+  handleAttachmentClick(file, previewUrl = '', opener = null) {
     const src = previewUrl || OpenFormRenderer.fileSourceUrl(file);
     const isImg = file.type?.startsWith('image/') || /^data:image/i.test(src);
     if (isImg) {
@@ -4011,6 +4520,8 @@ class OpenFormRenderer {
         if (closeBtn) closeBtn.setAttribute('aria-label', this.translations.lightboxCloseLabel);
         caption.textContent = file.name;
         lightbox.style.display = 'flex';
+        lightbox._openedFrom = opener;
+        if (closeBtn) closeBtn.focus();
       }
     } else {
       this.downloadFile(file);
@@ -4076,15 +4587,19 @@ class OpenFormRenderer {
   /**
    * Helper to bind events (preview click, download share/fallback, and delete action) to file details element
    */
-  bindFileEvents(details, file, field, hiddenInput, uploader, isReadOnly) {
-
-    // Bind preview/lightbox click
+  bindFileEvents(details, file, field, previewId) {
     const leftEl = details.querySelector('.form-file-details-left');
     if (leftEl) {
-      leftEl.style.cursor = 'pointer';
-      leftEl.addEventListener('click', () => {
-        this.handleAttachmentClick(file, this._previewUrlFor(field && field.id));
-      });
+      const open = () => this.handleAttachmentClick(file, this._previewUrlFor(previewId), leftEl);
+      leftEl.addEventListener('click', open);
+      if (leftEl.getAttribute('role') === 'button') {
+        leftEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            open();
+          }
+        });
+      }
     }
 
     // Bind download button (intercept and handle share/download)
@@ -4097,24 +4612,62 @@ class OpenFormRenderer {
       });
     }
 
-    // Bind delete button if not read-only
-    if (!isReadOnly) {
-      const deleteBtn = details.querySelector('.form-file-delete-btn');
-      if (deleteBtn) {
-        deleteBtn.addEventListener('click', () => {
-          delete this.uploadedFiles[field.id];
-          this.answers[field.key] = '';
-          this._revokePreviewUrls(field.id, true);
-          this._notifyFileRemoved(file, field, 'removed');
-          if (hiddenInput) hiddenInput.value = '';
-          const picker = this._byId('filepicker', field.id);
-          if (picker) picker.value = '';
-          details.style.display = 'none';
-          if (uploader) uploader.style.display = 'flex';
-          this.handleFieldChanged(field.key);
-        });
-      }
+    // Not drawn in read-only mode
+    const deleteBtn = details.querySelector('.form-file-delete-btn');
+    if (deleteBtn) deleteBtn.addEventListener('click', () => this._askFileRemoval(field, file));
+  }
+
+  /** The user's delete button: removes the file unless onBeforeFileRemove says to keep it. */
+  _askFileRemoval(field, file) {
+    if (!this.onBeforeFileRemove) {
+      this._removeFile(field, file);
+      return;
     }
+    if (this._removalsPending.has(file)) return;
+    const failed = (err) => console.error('OpenFormRenderer: onBeforeFileRemove failed, the file is kept:', err);
+    let verdict;
+    try {
+      verdict = this.onBeforeFileRemove(OpenFormRenderer._deepClone(file), { field: this._publicField(field), index: this._fileIndex(field, file) });
+    } catch (err) {
+      failed(err);
+      return;
+    }
+    if (verdict && typeof verdict.then === 'function') {
+      this._removalsPending.add(file);
+      verdict.then(answer => {
+        this._removalsPending.delete(file);
+        if (answer !== false) this._removeFile(field, file);
+      }, err => {
+        this._removalsPending.delete(file);
+        failed(err);
+      });
+    } else if (verdict !== false) {
+      this._removeFile(field, file);
+    }
+  }
+
+  /** Position of a stored file in the answer (0 for a single file field); -1 when it is no longer there. */
+  _fileIndex(field, file) {
+    if (field.multiple) return this._filesOf(field).indexOf(file);
+    return this.uploadedFiles[field.id] === file ? 0 : -1;
+  }
+
+  _removeFile(field, file) {
+    if (this._destroyed || this.readOnly) return;
+    const index = this._fileIndex(field, file);
+    // The record changed while the host was deciding
+    if (index < 0) return;
+    if (field.multiple) {
+      this._revokePreviewUrls(this._fileId(field, this._fileSeq(file)), true);
+      this.answers[field.key] = this._filesOf(field).filter(f => f !== file);
+    } else {
+      delete this.uploadedFiles[field.id];
+      this.answers[field.key] = '';
+      this._revokePreviewUrls(field.id, true);
+    }
+    this._notifyFileRemoved(file, field, 'removed', index);
+    this._showEmptyUploader(field);
+    this.handleFieldChanged(field.key);
   }
 
   /**
@@ -4122,12 +4675,19 @@ class OpenFormRenderer {
    * `reason`: 'removed' (user deleted it), 'replaced' (a new upload took its place),
    * 'hidden' (a rule hid the field and its answer was reset), 'itemRemoved' (its repeater item
    * was deleted) or 'discarded' (an upload resolved after it had been aborted; never an answer).
+   * `index`: its position in the answer it left (none for 'discarded').
    * Only references are reported: Base64 content lives in the answers and goes with them.
    */
-  _notifyFileRemoved(file, field, reason) {
+  _notifyFileRemoved(file, field, reason, index = 0) {
+    if (Array.isArray(file)) {
+      file.forEach((entry, i) => this._notifyFileRemoved(entry, field, reason, i));
+      return;
+    }
     if (!this.onFileRemoved || !file || typeof file !== 'object' || typeof file.content === 'string') return;
+    const context = { field: this._publicField(field), reason };
+    if (reason !== 'discarded') context.index = index;
     try {
-      const outcome = this.onFileRemoved(OpenFormRenderer._deepClone(file), { field: this._publicField(field), reason });
+      const outcome = this.onFileRemoved(OpenFormRenderer._deepClone(file), context);
       if (outcome && typeof outcome.then === 'function') {
         outcome.then(undefined, (err) => console.warn('OpenFormRenderer: onFileRemoved failed:', err));
       }
@@ -4193,39 +4753,47 @@ class OpenFormRenderer {
     const previewUrl = this._previewUrlFor(fieldId) || sourceUrl;
     const isImg = !!previewUrl && (String(file.type || '').startsWith('image/') || /^data:image\//i.test(previewUrl));
     const previewHtml = isImg ? `
-      <div class="form-file-preview-thumbnail" style="margin-right: var(--of-space-m); width: 44px; height: 44px; border-radius: var(--of-border-radius-xs); overflow: hidden; border: 1px solid var(--of-color-neutral-4); flex-shrink: 0; background: var(--of-color-neutral-2);">
-        <img src="${esc(previewUrl)}" alt="" style="width: 100%; height: 100%; object-fit: cover;" />
+      <div class="form-file-preview-thumbnail">
+        <img src="${esc(previewUrl)}" alt="" />
       </div>
     ` : '';
 
+    // An image opens in the viewer, so its row is a button; a document has the download link
+    const openAttrs = isImg ? ` role="button" tabindex="0" aria-haspopup="dialog" aria-label="${esc(this.translations.lightboxImageAlt)}: ${esc(file.name)}"` : '';
     return `
-      <div class="form-file-details-left" style="display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden;">
+      <div class="form-file-details-left"${openAttrs}>
         ${previewHtml}
-        <div style="display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; text-align: left;">
-          <div style="font-weight: var(--of-font-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: var(--of-color-neutral-10);" title="${esc(file.name)}">${esc(file.name)}</div>
-          <div style="font-size: var(--of-font-size-xs); color: var(--of-color-neutral-7);">${esc(this.formatFileSize(file.size))}</div>
+        <div class="form-file-info">
+          <div class="form-file-name" title="${esc(file.name)}">${esc(file.name)}</div>
+          <div class="form-file-size">${esc(this.formatFileSize(file.size))}</div>
         </div>
       </div>
-      <div class="form-file-details-actions" style="display: flex; align-items: center; gap: var(--of-space-s); flex-shrink: 0; margin-left: var(--of-space-m);">
+      <div class="form-file-details-actions">
         ${hasSafeContent ? `
         <!-- Download Button -->
-        <a href="${esc(sourceUrl)}" download="${esc(file.name)}" class="pg-btn pg-btn-secondary form-file-download-btn" title="${esc(this.translations.fileDownloadTitle)}" style="padding: 6px var(--of-space-s); display: flex; align-items: center; justify-content: center; height: auto;">
-          ${OpenFormRenderer.icon('download', '', 'width: 14px; height: 14px;')}
+        <a href="${esc(sourceUrl)}" download="${esc(file.name)}" class="pg-btn pg-btn-secondary form-file-download-btn" title="${esc(this.translations.fileDownloadTitle)}">
+          ${OpenFormRenderer.icon('download')}
         </a>
         ` : ''}
         ${isReadOnly ? '' : `
-        <button type="button" class="form-file-delete-btn" title="${esc(this.translations.fileDeleteTitle)}" style="padding: 6px var(--of-space-s); display: flex; align-items: center; justify-content: center; height: auto; color: var(--of-color-error); border-color: rgba(219,60,60,0.15);">
-          ${OpenFormRenderer.icon('trash-2', '', 'width: 14px; height: 14px;')}
+        <button type="button" class="form-file-delete-btn" title="${esc(this.translations.fileDeleteTitle)}">
+          ${OpenFormRenderer.icon('trash-2')}
         </button>
         `}
       </div>
     `;
   }
 
-  /** A required file field is satisfied by a stored file object (or a non-empty reference). */
-  hasFileAnswer(val) {
+  /** A required file field is satisfied by a stored file object (or a non-empty reference); a `multiple` one by at least one in its array. */
+  hasFileAnswer(val, multiple = false) {
+    if (multiple) return Array.isArray(val) && val.some(file => this.hasFileAnswer(file));
     if (val && typeof val === 'object') return !!(val.name || val.content);
     return typeof val === 'string' && val.trim() !== '';
+  }
+
+  /** NOTE: copied in src/validator.js. */
+  static _hasTooManyFiles(field, val) {
+    return field.type === 'file' && !!field.multiple && field.maxFiles >= 1 && Array.isArray(val) && val.length > field.maxFiles;
   }
 
   /** A required signature field is satisfied by a non-empty stored signature (data URL). */
@@ -4239,18 +4807,21 @@ class OpenFormRenderer {
    *
    * @param {number} pageIndex
    * @param {Object} [options]
-   * @param {boolean} [options.paint=true] Mark/unmark the rendered fields (is-invalid, aria-invalid,
-   *   error text). Only fields currently in the DOM can be painted.
+   * @param {boolean|Function} [options.paint=true] Mark/unmark the rendered fields (is-invalid,
+   *   aria-invalid, error text): all of them, or those a function accepts (see _paintMarks). Only
+   *   fields currently in the DOM can be painted.
    * @param {boolean} [options.toast=true] Show the validation error toast when invalid.
    * @param {Array} [options.errors] Receives one `{ key, message, pageIndex, type }` per error
-   *   (`type`: 'required' | 'pattern' | 'crossField'; repeater sub-fields add `itemIndex` and
+   *   (`type`: 'required' | 'pattern' | 'crossField' | 'itemCount' | 'uploadPending' | 'uploadFailed'; repeater sub-fields add `itemIndex` and
    *   `subKey`, with `key` being the repeater's key).
    */
   validatePage(pageIndex, options = {}) {
     if (this._destroyed || !this.schema) return false;
-    const paint = options.paint !== false;
+    const paint = options.paint === undefined ? true : options.paint;
     const toast = options.toast !== false;
     const errors = Array.isArray(options.errors) ? options.errors : [];
+    // One entry per field looked at, for _paintMarks: { id, name, key, topKey, owner, active, message }
+    const checks = [];
     let hasErrors = false;
     const page = this.schema.pages[pageIndex];
     if (!page) return false;
@@ -4267,6 +4838,7 @@ class OpenFormRenderer {
 
           if (field.type === 'repeater') {
             const repeaterState = this.evaluateFieldState(field, section);
+            checks.push({ id: field.id, name: field.id, key: field.key, topKey: field.key, owner: field, active: repeaterState.visible && !repeaterState.disabled, message: '' });
 
             if (repeaterState.visible && !repeaterState.disabled) {
               const items = this.answers[field.key] || [];
@@ -4289,12 +4861,14 @@ class OpenFormRenderer {
                       // The sub-field's own conditional rules (resolved against this item):
                       // a hidden or disabled sub-field is never required or pattern-checked
                       const subState = this._withItemScope(field, item, () => this.evaluateFieldState(subField, null));
-                      if (!subState.visible || subState.disabled) return;
+                      const check = { id: scopedId, name: subField.id, key: `sub-${field.id}-${itemIndex}-${subField.key}`, topKey: field.key, owner: item, active: subState.visible && !subState.disabled, message: '' };
+                      checks.push(check);
+                      if (!check.active) return;
                       const isRequired = subState.required;
 
                       if (isRequired) {
                         if (subField.type === 'file') {
-                          if (!this.hasFileAnswer(val)) isFieldInvalid = true;
+                          if (!this.hasFileAnswer(val, subField.multiple)) isFieldInvalid = true;
                         } else if (subField.type === 'signature') {
                           if (!this.hasSignatureAnswer(val)) isFieldInvalid = true;
                         } else if (subField.type === 'checkbox') {
@@ -4309,13 +4883,20 @@ class OpenFormRenderer {
                         } else {
                           if (val === undefined || val === null || String(val).trim() === '') isFieldInvalid = true;
                         }
-                        if (isFieldInvalid) errorMessage = this.translations.requiredFieldBubble;
+                        if (isFieldInvalid) errorMessage = this._requiredMessage(subField);
                       }
 
-                      if (subField.type === 'file' && this._isUploadPending(scopedId)) {
+                      if (!isFieldInvalid && OpenFormRenderer._hasTooManyFiles(subField, val)) {
                         isFieldInvalid = true;
-                        errorType = 'uploadPending';
-                        errorMessage = this.translations.uploadInProgressError;
+                        errorType = 'itemCount';
+                        errorMessage = this.translations.maxFilesError.replace('{n}', String(subField.maxFiles));
+                      }
+
+                      const uploadError = subField.type === 'file' ? this._uploadError(scopedId) : null;
+                      if (uploadError) {
+                        isFieldInvalid = true;
+                        errorType = uploadError.type;
+                        errorMessage = uploadError.message;
                       }
 
                       // Regex validation inside repeater fields
@@ -4339,21 +4920,7 @@ class OpenFormRenderer {
                       if (isFieldInvalid) {
                         hasErrors = true;
                         errors.push({ key: field.key, itemIndex, subKey: subField.key, message: errorMessage, pageIndex, type: errorType });
-                      }
-
-                      // Best-effort: only paint markings if this item happens to be rendered
-                      const wrapper = paint ? this._byId('wrapper', scopedId) : null;
-                      const errorEl = paint ? this._byId('error', scopedId) : null;
-                      if (wrapper && errorEl) {
-                        const inputEl = wrapper.querySelector('input, textarea, select');
-                        if (isFieldInvalid) {
-                          wrapper.classList.add('is-invalid');
-                          if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
-                          errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${OpenFormRenderer.escapeHtml(errorMessage)}`;
-                        } else {
-                          wrapper.classList.remove('is-invalid');
-                          if (inputEl) inputEl.removeAttribute('aria-invalid');
-                        }
+                        check.message = errorMessage;
                       }
                     });
                   });
@@ -4367,8 +4934,10 @@ class OpenFormRenderer {
           // is the one currently rendered in the DOM (validateAndSubmit/step navigation
           // both validate pages that aren't necessarily the active one)
           const state = this.evaluateFieldState(field, section);
+          const check = { id: field.id, name: field.id, key: field.key, topKey: field.key, owner: field, active: state.visible && !state.disabled, message: '' };
+          checks.push(check);
 
-          if (state.visible && !state.disabled) {
+          if (check.active) {
             const val = this.answers[field.key];
             let isFieldInvalid = false;
             let errorMessage = '';
@@ -4379,7 +4948,7 @@ class OpenFormRenderer {
               // Decided from the data (this.answers), not from DOM-only state, so pages
               // that were never drawn validate the same as the visible one
               if (field.type === 'file') {
-                if (!this.hasFileAnswer(val)) {
+                if (!this.hasFileAnswer(val, field.multiple)) {
                   isFieldInvalid = true;
                 }
               } else if (field.type === 'signature') {
@@ -4404,14 +4973,22 @@ class OpenFormRenderer {
                   isFieldInvalid = true;
                 }
               }
-              if (isFieldInvalid) errorMessage = this.translations.requiredFieldBubble;
+              if (isFieldInvalid) errorMessage = this._requiredMessage(field);
             }
 
-            // An upload still in flight blocks validation/submit, whether or not the field is required
-            if (field.type === 'file' && this._isUploadPending(field.id)) {
+            // More files than allowed can only come from the host (render, setValue, a draft)
+            if (!isFieldInvalid && OpenFormRenderer._hasTooManyFiles(field, val)) {
               isFieldInvalid = true;
-              errorType = 'uploadPending';
-              errorMessage = this.translations.uploadInProgressError;
+              errorType = 'itemCount';
+              errorMessage = this.translations.maxFilesError.replace('{n}', String(field.maxFiles));
+            }
+
+            // An upload in flight or failed blocks validation/submit, whether or not the field is required
+            const uploadError = field.type === 'file' ? this._uploadError(field.id) : null;
+            if (uploadError) {
+              isFieldInvalid = true;
+              errorType = uploadError.type;
+              errorMessage = uploadError.message;
             }
 
             // 2. Validate Regex rules
@@ -4436,29 +5013,7 @@ class OpenFormRenderer {
             if (isFieldInvalid) {
               hasErrors = true;
               errors.push({ key: field.key, message: errorMessage, pageIndex, type: errorType });
-            }
-
-            // Best-effort: only paint markings if this field happens to be rendered
-            // (validity above is already correctly computed either way)
-            const wrapper = paint ? this._byId('wrapper', field.id) : null;
-            const errorEl = paint ? this._byId('error', field.id) : null;
-            if (wrapper && errorEl) {
-              const inputEl = wrapper.querySelector('input, textarea, select');
-              if (isFieldInvalid) {
-                wrapper.classList.add('is-invalid');
-                if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
-                errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${OpenFormRenderer.escapeHtml(errorMessage)}`;
-              } else {
-                wrapper.classList.remove('is-invalid');
-                if (inputEl) inputEl.removeAttribute('aria-invalid');
-              }
-            }
-          } else {
-            const wrapper = paint ? this._byId('wrapper', field.id) : null;
-            if (wrapper) {
-              wrapper.classList.remove('is-invalid');
-              const inputEl = wrapper.querySelector('input, textarea, select');
-              if (inputEl) inputEl.removeAttribute('aria-invalid');
+              check.message = errorMessage;
             }
           }
         });
@@ -4511,24 +5066,78 @@ class OpenFormRenderer {
             const targetField = pageFieldsMap.get(targetFieldKey);
             if (targetField) {
               errors.push({ key: targetFieldKey, message: ruleMessage, pageIndex, type: 'crossField' });
-              const wrapper = paint ? this._byId('wrapper', targetField.id) : null;
-              const errorEl = paint ? this._byId('error', targetField.id) : null;
-              if (wrapper && errorEl) {
-                wrapper.classList.add('is-invalid');
-                const inputEl = wrapper.querySelector('input, textarea, select');
-                if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
-                errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${OpenFormRenderer.escapeHtml(ruleMessage)}`;
-              }
+              const check = checks.find(c => c.id === targetField.id);
+              if (check) check.message = ruleMessage;
             }
           });
         }
       });
     }
 
+    if (paint) this._paintMarks(checks, paint);
     if (hasErrors && toast) {
-      this.showToast(this.translations.validationToastError, true);
+      this.showToast(this.translations.validationToastError, true, { reason: 'validation', errors: errors.map(err => Object.assign({}, err)) });
     }
     return !hasErrors;
+  }
+
+  /** Text of the required error: the field's own `requiredMessage` (translated), else the built-in one. */
+  _requiredMessage(field) {
+    const key = field._repeater ? field._repeater.subKey : field.key;
+    return this.getTranslatedValue('fields', key, 'requiredMessage', null, field.requiredMessage) || this.translations.requiredFieldBubble;
+  }
+
+  /**
+   * The only place that marks a field wrong or right: `is-invalid` on its wrapper, `aria-invalid`
+   * and the error text, from validatePage's checks. `wanted` limits it to the checks it accepts.
+   */
+  _paintMarks(checks, wanted) {
+    checks.forEach(check => {
+      if (typeof wanted === 'function' && !wanted(check)) return;
+      const wrapper = this._byId('wrapper', check.id);
+      const errorEl = this._byId('error', check.id);
+      if (!wrapper || !errorEl) return;
+      const isFile = !!wrapper.querySelector(':scope > .form-input-container > .form-file-uploader');
+      // A repeater's first input belongs to a sub-field, which has its own mark
+      const control = isFile ? null : Array.from(wrapper.children).find(el => el.classList.contains('is-repeater-container'))
+        || wrapper.querySelector('input, textarea, select');
+      wrapper.classList.toggle('is-invalid', !!check.message);
+      if (check.message) {
+        if (control) control.setAttribute('aria-invalid', 'true');
+        // role="alert": rewriting the same text would announce it again on every keystroke
+        if (errorEl.textContent.trim() !== String(check.message).trim()) {
+          errorEl.innerHTML = `${OpenFormRenderer.icon('alert-circle')} ${OpenFormRenderer.escapeHtml(check.message)}`;
+        }
+        if (!this._shownWrong.has(check.owner)) this._shownWrong.set(check.owner, new Set());
+        this._shownWrong.get(check.owner).add(check.name);
+      } else {
+        if (control) control.removeAttribute('aria-invalid');
+        // Hidden or disabled: it starts clean when it comes back
+        if (!check.active && this._shownWrong.has(check.owner)) this._shownWrong.get(check.owner).delete(check.name);
+      }
+      if (isFile) this._markFileControl(wrapper);
+    });
+  }
+
+  /** Repaints the active page's fields that were already shown wrong, plus those `also` accepts. */
+  _refreshMarks(also = null) {
+    if (this._destroyed || !this.schema || this.readOnly || (!also && this._shownWrong.size === 0)) return;
+    this.validatePage(this.activePageIndex, {
+      toast: false,
+      paint: check => {
+        // An upload in flight or failed is an error only from Next, Submit or validate(): here it just keeps that mark
+        const { uploadInProgressError, uploadFailedError } = this.translations;
+        if ([uploadInProgressError, uploadFailedError].includes(check.message) && !this._showsError(check)) check.message = '';
+        return (this._shownWrong.has(check.owner) && this._shownWrong.get(check.owner).has(check.name)) || (!!also && also(check));
+      }
+    });
+  }
+
+  /** Whether a check's message is the error now on screen for its field. */
+  _showsError(check) {
+    const wrapper = this._byId('wrapper', check.id);
+    const errorEl = this._byId('error', check.id);
+    return !!wrapper && !!errorEl && wrapper.classList.contains('is-invalid') && errorEl.textContent.trim() === check.message.trim();
   }
 
   /** Validates every page without touching the DOM; errors are ordered by page. */
@@ -4542,17 +5151,35 @@ class OpenFormRenderer {
   }
 
   /**
-   * Validates the whole form (every page) without toasts or callbacks.
+   * Validates the whole form, one page or one field, without toasts, callbacks or focus changes.
    *
    * @param {Object} [options]
-   * @param {boolean} [options.showErrors=false] Also mark the invalid fields that are currently
+   * @param {number} [options.page] Only this page (absolute index).
+   * @param {string} [options.key] Only this top-level field (a repeater includes its items).
+   * @param {boolean} [options.showErrors=false] Also mark the checked fields that are currently
    *   rendered (the active page). The page is not changed: use goToPage(errors[0].pageIndex)
    *   to show another page's errors.
    * @returns {{ valid: boolean, errors: Array<{ key: string, message: string, pageIndex: number, type: string }> }}
+   *   `valid` is false with no errors when there is no such page or field.
    */
   validate(options = {}) {
     if (this._destroyed || !this.schema) return { valid: false, errors: [] };
-    const errors = this.collectValidationErrors(!!(options && options.showErrors));
+    const { page, key, showErrors } = options || {};
+    const hasKey = key !== undefined && key !== null;
+    const hasPage = page !== undefined && page !== null;
+    if (!hasKey && !hasPage) {
+      const all = this.collectValidationErrors(!!showErrors);
+      return { valid: all.length === 0, errors: all };
+    }
+    const located = hasKey ? this.findFieldByKey(key) : null;
+    const pageIndex = hasPage ? page : located && located.pageIndex;
+    if (!this.schema.pages[pageIndex] || (hasKey && (!located || located.pageIndex !== pageIndex))) {
+      console.warn('OpenFormRenderer.validate: no such page or field', { page, key });
+      return { valid: false, errors: [] };
+    }
+    let errors = [];
+    this.validatePage(pageIndex, { errors, toast: false, paint: !!showErrors && (!hasKey || (check => check.topKey === key)) });
+    if (hasKey) errors = errors.filter(err => err.key === key);
     return { valid: errors.length === 0, errors };
   }
 
@@ -4623,7 +5250,10 @@ class OpenFormRenderer {
    * Sets a top-level field's answer from code, as if the user had entered it: updates the
    * answers, the field's DOM (when its page is shown), formulas and rules, then fires
    * onFieldChange(answers, key). `number` values are stored as numbers (empty -> null); a
-   * repeater takes an array of item objects; a file takes `{ name, size, type, content }` (or, with an uploadProvider, a FileReference).
+   * repeater takes an array of item objects; a file takes `{ name, size, type, content }` (or, with an uploadProvider, a FileReference),
+   * and an array of them when `multiple` (its uploads in flight or failed are kept: they are not
+   * part of the answer). In a repeater, the uploads of the items still there are kept (see
+   * _matchRepeaterItems).
    * A field hidden by a rule is cleared again by that rule, as a user edit would be.
    *
    * @returns {boolean} false when no field has that key (or it holds no answer).
@@ -4637,21 +5267,38 @@ class OpenFormRenderer {
     }
     const field = located.field;
     let next = OpenFormRenderer._deepClone(value);
+    let oldItems = null;
 
     if (field.type === 'number') {
       next = OpenFormRenderer._toNumberAnswer(next);
     } else if (field.type === 'repeater') {
       next = (Array.isArray(next) ? next : []).map(item => (item && typeof item === 'object' && !Array.isArray(item) ? item : {}));
-      this.clearRepeaterScopedKeys(field);
-    } else if (field.type === 'file') {
+      oldItems = Array.isArray(this.answers[field.key]) ? this.answers[field.key] : [];
+      const asSubmitted = this._activeRepeaterItems(field, oldItems);
+      oldItems = oldItems.map((item, i) => [item, asSubmitted[i]]);
+    } else if (field.type === 'file' && !field.multiple) {
       this._abortUploads(field.id, true);
       this._revokePreviewUrls(field.id, true);
       delete this.uploadedFiles[field.id];
     }
     this.answers[field.key] = next;
-    if (field.type === 'repeater') this.normalizeAnswerTypes();
+    if (field.type === 'repeater' || field.type === 'file') this.normalizeAnswerTypes();
+    if (oldItems) {
+      const newIndex = this._matchRepeaterItems(field, oldItems, next);
+      const fileText = (item, subField) => JSON.stringify(OpenFormRenderer._emptyToNull(item[subField.key]));
+      this._moveRepeaterFiles(field, oldItems.length, (i, subField) => {
+        const to = newIndex[i];
+        // A single file set to another one is replaced, with its upload
+        const replaced = to !== undefined && !subField.multiple && fileText(oldItems[i][0], subField) !== fileText(next[to], subField);
+        return replaced ? undefined : to;
+      });
+    }
 
-    if (located.pageIndex === this.activePageIndex) this.redrawField(field);
+    if (located.pageIndex === this.activePageIndex) {
+      // Only the list is drawn again, so a focus on one of its files stays there
+      if (field.type === 'file' && field.multiple && !this.readOnly) this._paintFileList(field);
+      else this.redrawField(field);
+    }
     this.handleFieldChanged(field.key);
     return true;
   }
@@ -4662,10 +5309,11 @@ class OpenFormRenderer {
 
   /**
    * The in-progress record, ready to store and later pass to restoreDraft():
-   * `{ version: 1, schemaVersion, formId?, answers, pageIndex, savedAt, complete: false }`.
+   * `{ version: 1, schemaVersion, formId?, answers, signatures?, pageIndex, savedAt, complete: false }`.
    * `answers` holds every field (also those a rule currently hides or disables, like
    * onFieldChange) as a deep copy; uploads still in flight are never part of it. Base64 files
    * are included (large — prefer an `uploadProvider`, whose references are tiny).
+   * `signatures` holds the mode and typed name of the signatures the person used.
    *
    * @returns {Object|null} null before render() or after destroy().
    */
@@ -4674,17 +5322,54 @@ class OpenFormRenderer {
     const draft = { version: 1, schemaVersion: this.schema.schemaVersion };
     if (typeof this.schema.formId === 'string' && this.schema.formId !== '') draft.formId = this.schema.formId;
     draft.answers = OpenFormRenderer._deepClone(this.answers);
+    const signatures = this._draftSignatures();
+    if (signatures.length > 0) draft.signatures = signatures;
     draft.pageIndex = this.activePageIndex;
     draft.savedAt = new Date().toISOString();
     draft.complete = false;
     return draft;
   }
 
+  /** `{ key, mode, name }` per signature the person used; in a repeater item also `itemIndex` and `subKey`. */
+  _draftSignatures() {
+    const list = [];
+    const collect = (owner, place) => {
+      const entries = this._signatureEntries.get(owner) || {};
+      Object.keys(entries).forEach(ownKey => {
+        const { mode, name, value } = entries[ownKey];
+        const isSame = value === owner[ownKey];
+        // Changed by the host or a rule since: the name is not of this signature
+        if (!isSame && this.hasSignatureAnswer(owner[ownKey])) return;
+        list.push(Object.assign(place(ownKey), { mode, name: isSame ? name : '' }));
+      });
+    };
+    collect(this.answers, key => ({ key }));
+    Object.keys(this.answers).forEach(key => {
+      if (!Array.isArray(this.answers[key])) return;
+      this.answers[key].forEach((item, itemIndex) => collect(item, subKey => ({ key, itemIndex, subKey })));
+    });
+    return list;
+  }
+
+  /** Puts back what _draftSignatures() saved, once the draft's answers are in place. */
+  _restoreSignatures(signatures) {
+    (Array.isArray(signatures) ? signatures : []).forEach(saved => {
+      if (!saved || !['draw', 'type'].includes(saved.mode)) return;
+      const inItem = saved.subKey !== undefined;
+      const owner = inItem ? (this.answers[saved.key] || [])[saved.itemIndex] : this.answers;
+      if (!owner || typeof owner !== 'object') return;
+      const ownKey = inItem ? saved.subKey : saved.key;
+      const entries = this._signatureEntries.get(owner) || {};
+      entries[ownKey] = { mode: saved.mode, name: typeof saved.name === 'string' ? saved.name : '', value: owner[ownKey] };
+      this._signatureEntries.set(owner, entries);
+    });
+  }
+
   /**
    * Puts a draft (from getDraft(), or its JSON string) back into the form: restores the answers
    * and opens the saved page directly (clamped to the existing pages, without the forward
-   * validation of goToPage()), then re-evaluates formulas and rules. It fires no onSubmit, no
-   * onFieldChange / onPageChange and no onDraftChange. Keys the current schema no longer has
+   * validation of goToPage()), then re-evaluates formulas and rules. It fires onDraftRestored, but
+   * no onSubmit, onFieldChange, onPageChange or onDraftChange. Keys the current schema no longer has
    * are dropped (one console warning); render() must have been called first.
    *
    * @returns {boolean} false when there is no schema or the draft is not usable.
@@ -4721,16 +5406,28 @@ class OpenFormRenderer {
       console.warn(`OpenFormRenderer.restoreDraft: ignored ${dropped.length} answer(s) that do not match the current schema: ${dropped.join(', ')}`);
     }
 
+    // Options don't depend on the answers: keep them, so the provider isn't asked again
+    const options = this._optionsCache;
     this.resetRecordState();
+    this._optionsCache = options;
     this.answers = incoming;
     this.normalizeAnswerTypes();
     this._ensureAllAnswerDefaults();
+    this._restoreSignatures(draft.signatures);
     const last = this.schema.pages.length - 1;
     const wanted = Number.isInteger(draft.pageIndex) ? draft.pageIndex : 0;
     this.activePageIndex = Math.max(0, Math.min(wanted, last));
     this._cancelDraftTimer();
     this.recalculateFormulas();
     this.drawActivePage();
+    this._notifyNavigation('draft');
+    if (this.onDraftRestored) {
+      try {
+        this.onDraftRestored(OpenFormRenderer._deepClone(draft));
+      } catch (err) {
+        console.error('OpenFormRenderer: onDraftRestored threw:', err);
+      }
+    }
     return true;
   }
 
@@ -4922,10 +5619,11 @@ class OpenFormRenderer {
   /**
    * Shows page `index`. Going back is always allowed; going forward requires every page from
    * the current one up to the one before `index` to be valid — the same rule as the step tabs
-   * and the Next button. When blocked, the current page stays, its invalid fields are marked,
-   * the error toast is shown and onValidationError fires.
+   * and the Next button. When blocked, the first invalid page on the way opens (it may be the
+   * current one), its invalid fields are marked, the first one takes the focus, the error toast is
+   * shown and onValidationError fires. A read-only form is never blocked.
    *
-   * @returns {boolean} true when the page is (now) shown.
+   * @returns {boolean} true when page `index` is (now) shown.
    */
   goToPage(index) {
     if (this._destroyed || !this.schema) return false;
@@ -4935,13 +5633,85 @@ class OpenFormRenderer {
     return this.navigateToPage(index);
   }
 
+  /**
+   * Same as the Next button: opens the next visible page when the current one is valid.
+   *
+   * @returns {boolean} true when the page changed; false when blocked or already on the last page.
+   */
+  next() {
+    return this._step(1);
+  }
+
+  /** Same as the Previous button (never validates). Returns false on the first page. */
+  previous() {
+    return this._step(-1);
+  }
+
+  _step(delta) {
+    if (this._destroyed || !this.schema) return false;
+    const navigable = this._navigablePages();
+    const target = navigable[navigable.indexOf(this.activePageIndex) + delta];
+    return target === undefined ? false : this.navigateToPage(target);
+  }
+
+  /** Whether the current page is the first visible one. Answers can change it (page rules). */
+  isFirstPage() {
+    return !this._destroyed && !!this.schema && this._navigablePages()[0] === this.activePageIndex;
+  }
+
+  /** Whether the current page is the last visible one, where the bar shows Submit. Answers can change it (page rules). */
+  isLastPage() {
+    return !this._destroyed && !!this.schema && this._navigablePages().pop() === this.activePageIndex;
+  }
+
+  /**
+   * Moves the focus to a top-level field, opening its page first (without validation) when it is
+   * on another one.
+   *
+   * @returns {boolean} false when no field has that key or it is not shown.
+   */
+  focusField(key) {
+    if (this._destroyed || !this.schema) return false;
+    const located = this.findFieldByKey(key);
+    if (!located || (located.field.isCalculated && located.field.isVisibleOnForm === false)
+      || !this._isFieldShown(located.field, located.section, located.pageIndex)) return false;
+    if (located.pageIndex !== this.activePageIndex) this.showPage(located.pageIndex, false);
+    return this._focusWrapper(this._byId('wrapper', located.field.id));
+  }
+
+  /** Focuses a field's first usable control, or the field itself when it has none (disabled, read-only). */
+  _focusWrapper(wrapper) {
+    if (!wrapper) return false;
+    const isShown = (el) => {
+      for (let node = el; node && node !== this.formEl; node = node.parentElement) {
+        if (node.hidden || window.getComputedStyle(node).display === 'none') return false;
+      }
+      return true;
+    };
+    if (!isShown(wrapper)) return false;
+    // An empty signature starts at its mode buttons, not at "Clear"
+    const controls = Array.from(wrapper.querySelectorAll('input:not([type="hidden"]), textarea, select, button:not(.form-signature-clear), [tabindex="0"]'))
+      .filter(el => !el.disabled && isShown(el));
+    // Tab enters a radio group at its chosen option
+    const control = controls.find(el => el.checked && el.type === 'radio' && el.name === controls[0].name) || controls[0];
+    if (!control) wrapper.setAttribute('tabindex', '-1');
+    (control || wrapper).focus();
+    return true;
+  }
+
+  /** After a blocked Next or Submit: the first field marked wrong on the page takes the focus. */
+  _focusFirstError() {
+    Array.from(this.formEl.querySelectorAll('.form-input-wrapper.is-invalid')).some(wrapper => this._focusWrapper(wrapper));
+  }
+
   navigateToPage(index) {
     if (index === this.activePageIndex) return true;
-    if (index > this.activePageIndex) {
+    // Nothing can be corrected in a read-only form, so nothing blocks it
+    if (index > this.activePageIndex && !this.readOnly) {
       for (let i = this.activePageIndex; i < index; i++) {
         const errors = [];
-        if (!this.validatePage(i, { errors })) {
-          this.notifyValidationError(errors);
+        if (!this.validatePage(i, { errors, paint: false, toast: false })) {
+          this._showInvalidPage(i, errors);
           return false;
         }
       }
@@ -4950,17 +5720,44 @@ class OpenFormRenderer {
     return true;
   }
 
-  /** Switches the active page without validation and fires onPageChange. */
-  showPage(index) {
+  /** A blocked page change or submit: opens the first wrong page, marks it (+ toast) and focuses its first wrong field. */
+  _showInvalidPage(index, errors) {
+    if (index !== this.activePageIndex) this.showPage(index, false);
+    this.validatePage(index);
+    this._focusFirstError();
+    this.notifyValidationError(errors);
+  }
+
+  /** Switches the active page without validation, focuses its title and fires onPageChange. */
+  showPage(index, focusTitle = true) {
     this.activePageIndex = index;
+    this._shownWrong.clear();
+    this._clearErrorToasts();
     this.drawActivePage();
+    const titleEl = focusTitle ? this.formEl.querySelector('.renderer-page-title') : null;
+    if (titleEl) titleEl.focus();
     this._scheduleDraft();
+    this._notifyNavigation('page');
     if (this.onPageChange && !this._destroyed) {
       try {
         this.onPageChange(index, OpenFormRenderer._deepClone(this.schema.pages[index]));
       } catch (err) {
         console.error('OpenFormRenderer: onPageChange threw:', err);
       }
+    }
+  }
+
+  /** Calls onNavigationChange; for 'rules' only when being first or last changed since the last call. */
+  _notifyNavigation(reason) {
+    if (!this.onNavigationChange || this._destroyed || !this.schema) return;
+    const last = this._lastNavigation;
+    const now = { pageIndex: this.activePageIndex, isFirstPage: this.isFirstPage(), isLastPage: this.isLastPage() };
+    if (reason === 'rules' && last && last.isFirstPage === now.isFirstPage && last.isLastPage === now.isLastPage) return;
+    this._lastNavigation = now;
+    try {
+      this.onNavigationChange({ ...now, reason });
+    } catch (err) {
+      console.error('OpenFormRenderer: onNavigationChange threw:', err);
     }
   }
 
@@ -4978,8 +5775,9 @@ class OpenFormRenderer {
    * Submits the form exactly like the submit button: validates every page (on failure, shows
    * the first invalid page with its errors marked, the error toast, and fires
    * onValidationError), then calls onSubmit(getAnswers()). If onSubmit returns a promise the
-   * submit button is disabled until it settles; the success toast is shown only once it
-   * resolves, and a rejection shows the `submitErrorToast` error and leaves the form editable.
+   * form is not editable until it settles; the success toast is shown only once it
+   * resolves, and a rejection shows its text when it is a string (`submitErrorToast` otherwise)
+   * and leaves the form editable.
    * Calls made while a submit is pending return that same pending promise.
    *
    * @returns {Promise<{ submitted: boolean, answers?: Object, errors: Array, error?: any }>}
@@ -4992,14 +5790,11 @@ class OpenFormRenderer {
 
     const errors = this.collectValidationErrors(false);
     if (errors.length > 0) {
-      // Focus the first invalid page to aid corrections, only redrawing if switching pages
-      const firstInvalidPage = errors[0].pageIndex;
-      if (this.activePageIndex !== firstInvalidPage) this.showPage(firstInvalidPage);
-      this.validatePage(firstInvalidPage); // mark the errors + toast
-      this.notifyValidationError(errors);
+      this._showInvalidPage(errors[0].pageIndex, errors);
       return Promise.resolve({ submitted: false, errors });
     }
 
+    this._clearErrorToasts();
     const answers = this.getAnswers();
     let result;
     let threw = false;
@@ -5012,7 +5807,7 @@ class OpenFormRenderer {
 
     if (!threw && !(result && typeof result.then === 'function')) {
       this._draftSubmitted();
-      this.showToast(this.translations.validationToastSuccess, false);
+      this.showToast(this.translations.validationToastSuccess, false, { reason: 'submitted' });
       return Promise.resolve({ submitted: true, answers, errors: [] });
     }
 
@@ -5021,13 +5816,15 @@ class OpenFormRenderer {
       () => {
         this.setSubmitting(false);
         this._draftSubmitted();
-        this.showToast(this.translations.validationToastSuccess, false);
+        this.showToast(this.translations.validationToastSuccess, false, { reason: 'submitted' });
         return { submitted: true, answers, errors: [] };
       },
       (err) => {
         this.setSubmitting(false);
         console.warn('OpenFormRenderer: onSubmit failed:', err);
-        this.showToast(this.translations.submitErrorToast, true);
+        // Only a string is meant for the user: an Error's message is often technical ("Failed to fetch")
+        const message = typeof err === 'string' && err.trim();
+        this.showToast(message || this.translations.submitErrorToast, true, { reason: 'submitFailed', error: err });
         return { submitted: false, errors: [], error: err };
       }
     );
@@ -5040,11 +5837,14 @@ class OpenFormRenderer {
     return this.submit();
   }
 
-  /** Disables the submit button (and marks the form busy) while onSubmit is pending. */
+  /** Makes the form busy and not editable while onSubmit is pending. The focus comes back to its field. */
   setSubmitting(isSubmitting) {
     if (!isSubmitting) this._submitPromise = null;
     if (this._destroyed || !this.formEl) return;
+    const focused = document.activeElement;
+    if (isSubmitting) this._focusBeforeSubmit = this.formEl.contains(focused) ? focused : null;
     this.applySubmittingState(isSubmitting);
+    if (!isSubmitting && this._focusBeforeSubmit && (!focused || focused === document.body)) this._focusBeforeSubmit.focus();
   }
 
   applySubmittingState(isSubmitting) {
@@ -5053,15 +5853,30 @@ class OpenFormRenderer {
       if (isSubmitting) btn.setAttribute('aria-disabled', 'true');
       else btn.removeAttribute('aria-disabled');
     });
+    // An answer changed now would not be in what was sent; resuming a draft would change them all
+    [this.formEl.querySelector('.renderer-form-body'), this._draftBannerEl].forEach(el => {
+      if (el) el.toggleAttribute('inert', !!isSubmitting);
+    });
     if (isSubmitting) this.formEl.setAttribute('aria-busy', 'true');
     else this.formEl.removeAttribute('aria-busy');
   }
 
   /**
-   * Helper that triggers high-fidelity modern styled Toasts
+   * Shows a message: through the host's onMessage(text, type, context), or as a toast. A success
+   * toast fades after 3.5 s; an error toast stays until the next action or a click on it.
    */
-  showToast(message, isError = false) {
+  showToast(message, isError = false, context = {}) {
     if (this._destroyed) return;
+    if (this.onMessage) {
+      try {
+        this.onMessage(message === null || message === undefined ? '' : String(message), isError ? 'error' : 'success', context);
+      } catch (err) {
+        console.error('OpenFormRenderer: onMessage threw:', err);
+      }
+      return;
+    }
+    this._clearErrorToasts();
+    const seq = this._errorToastSeq;
     // Self-sufficient: renderer.js must work as an independent <script> with no host-page
     // markup dependency, but this element used to only exist if the host page happened to
     // define #toast-container (e.g. the portal's index.html) — silently no-op'd otherwise.
@@ -5070,7 +5885,7 @@ class OpenFormRenderer {
     if (!container) {
       container = document.createElement('div');
       container.id = 'toast-container';
-      container.className = 'toast-container';
+      container.className = 'toast-container openforms-toast-container';
       container.setAttribute('data-openforms-renderer', 'true');
       document.body.appendChild(container);
     }
@@ -5083,6 +5898,7 @@ class OpenFormRenderer {
     // live region before its content changes — mutating in the same tick the role/aria-live
     // is (re)assigned is a known way for VoiceOver/NVDA to silently miss the announcement.
     this._requestFrame(() => {
+      if (isError && seq !== this._errorToastSeq) return;
       const toast = document.createElement('div');
       toast.className = `toast ${isError ? 'toast-error' : 'toast-success'}`;
       toast.insertAdjacentHTML('afterbegin', OpenFormRenderer.icon(isError ? 'x-circle' : 'check-circle'));
@@ -5091,7 +5907,11 @@ class OpenFormRenderer {
       toast.appendChild(text);
       container.appendChild(toast);
       this._toasts.add(toast);
-
+      if (isError) {
+        // It can cover the Submit button: a click takes it away
+        toast.addEventListener('click', () => this._clearErrorToasts());
+        return;
+      }
 
       this._setTimeout(() => {
         toast.style.opacity = '0';
@@ -5102,6 +5922,16 @@ class OpenFormRenderer {
           this._toasts.delete(toast);
         }, 300);
       }, 3500);
+    });
+  }
+
+  /** The next action (an answer, a page change, a new message, a submit) removes the error toasts, also one not drawn yet. */
+  _clearErrorToasts() {
+    this._errorToastSeq++;
+    this._toasts.forEach(toast => {
+      if (!toast.classList.contains('toast-error')) return;
+      toast.remove();
+      this._toasts.delete(toast);
     });
   }
 
@@ -5145,7 +5975,7 @@ class OpenFormRenderer {
             e.stopPropagation();
             this._notifyRepeaterFiles(field, item, itemIndex, 'itemRemoved');
             items.splice(itemIndex, 1);
-            this.clearRepeaterScopedKeys(field);
+            this._moveRepeaterFiles(field, items.length + 1, i => (i === itemIndex ? undefined : i - (i > itemIndex ? 1 : 0)));
             this.notifyFieldChange(field.key);
             updateUI();
             checkAddButtonState();
@@ -5157,7 +5987,6 @@ class OpenFormRenderer {
         // Card Fields Grid
         const grid = document.createElement('div');
         grid.className = 'form-repeater-grid';
-        grid.style.cssText = "display: flex; flex-direction: column; gap: var(--of-space-m);";
 
         if (field.rows) {
           field.rows.forEach(row => {
@@ -5165,7 +5994,6 @@ class OpenFormRenderer {
 
             const rowEl = document.createElement('div');
             rowEl.className = 'renderer-row';
-            rowEl.style.cssText = "display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--of-space-m); margin-bottom: var(--of-space-s);";
 
             row.columns.forEach(col => {
               if (!col.field) return;
@@ -5179,7 +6007,7 @@ class OpenFormRenderer {
               if (subField.key && !(subField.key in item)) {
                 if (subField.type === 'boolean') {
                   item[subField.key] = subField.defaultValue !== undefined ? subField.defaultValue : false;
-                } else if (subField.type === 'checkbox') {
+                } else if (subField.type === 'checkbox' || (subField.type === 'file' && subField.multiple)) {
                   item[subField.key] = [];
                 } else if (subField.type === 'number') {
                   item[subField.key] = null;
@@ -5188,21 +6016,8 @@ class OpenFormRenderer {
                 }
               }
 
-              // 2. Define an internal getter/setter on this.answers so the shared widget,
-              // validation and rule code can address the sub-field by a flat key. It's
-              // non-enumerable: it never shows up in getAnswers(), callbacks or JSON.
-              const scopedKey = `sub-${field.id}-${itemIndex}-${subField.key}`;
-              Object.defineProperty(this.answers, scopedKey, {
-                get: () => {
-                  return item[subField.key];
-                },
-                set: (val) => {
-                  item[subField.key] = val;
-                },
-                configurable: true,
-                enumerable: false
-              });
-              this._scopedKeyOwners.set(scopedKey, field.key);
+              // 2. Give it a flat key in this.answers
+              const scopedKey = this._bindScopedKey(field, item, itemIndex, subField);
 
               // 3. Create scoped field clone
               const scopedField = JSON.parse(JSON.stringify(subField));
@@ -5250,11 +6065,6 @@ class OpenFormRenderer {
 
                   this.answers[scopedKey] = val;
                   this.handleFieldChanged(scopedKey);
-
-                  const wrapper = widgetWrapper.querySelector('.form-widget-wrapper') || widgetWrapper;
-                  if (wrapper && val !== null && String(val).trim() !== '') {
-                    wrapper.classList.remove('is-invalid');
-                  }
                 });
               }
 
@@ -5280,7 +6090,10 @@ class OpenFormRenderer {
 
       // Newly drawn items get their sub-field rules applied (the first render is covered by
       // evalBusinessRules once the page is in the DOM)
-      if (this.formEl && this.formEl.contains(listEl)) this._applyRepeaterItemRules(field);
+      if (this.formEl && this.formEl.contains(listEl)) {
+        this._applyRepeaterItemRules(field);
+        this._refreshMarks();
+      }
     };
 
     // Render "Add Item" button first if not read-only, so DOM order matches the visual
@@ -5323,7 +6136,10 @@ class OpenFormRenderer {
   }
 
   /** Calls onFieldChange(answers, changedKey) with a deep copy of the answers. */
-  notifyFieldChange(changedKey) {
+  notifyFieldChange(changedKey, isUserAction = true) {
+    if (isUserAction) this._clearErrorToasts();
+    this._notifyNavigation('rules');
+    this._updateStepStates();
     this._scheduleDraft();
     if (this._destroyed || typeof this.onFieldChange !== 'function') return;
     const publicKey = this._scopedKeyOwners.get(changedKey) || changedKey;
@@ -5875,10 +6691,7 @@ class OpenFormRenderer {
    */
   handleNativeCameraSuccess(field, dataUrl) {
     if (this._destroyed) return;
-    const uploader = this._byId('uploader', field.id);
-    const details = this._byId('filedetails', field.id);
-    const hiddenInput = this._byId('input', field.id);
-
+    this._clearErrorToasts();
     if (this.uploadProvider) {
       // Hand the capture to the host as a Blob/File; only the returned reference is kept
       let blob;
@@ -5912,23 +6725,7 @@ class OpenFormRenderer {
       content: dataUrl
     };
 
-    this.uploadedFiles[field.id] = fileObj;
-    this.answers[field.key] = fileObj;
-    if (hiddenInput) hiddenInput.value = fileObj.name;
-
-    if (uploader) uploader.style.display = 'none';
-    if (details) {
-      details.style.display = 'flex';
-      details.className = 'form-file-details';
-      details.innerHTML = this.renderFileDetailsHTML(fileObj, false, field.id);
-
-      this.bindFileEvents(details, fileObj, field, hiddenInput, uploader, false);
-    }
-
-    const wrapper = this._byId('wrapper', field.id);
-    if (wrapper) wrapper.classList.remove('is-invalid');
-
-    this.handleFieldChanged(field.key);
+    this._storeFile(field, fileObj);
   }
 
   /**

@@ -5,7 +5,7 @@
  * from a bundler. Reference this file from TypeScript with, for example:
  *
  *   /// <reference types="./openforms" />          (local copy next to your sources)
- *   /// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.d.ts" />
+ *   /// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/openforms.d.ts" />
  *
  * Hand-written to match src/builder.js, src/renderer.js and src/validator.js; SCHEMA_REFERENCE.md is the
  * prose reference for the schema.
@@ -83,7 +83,10 @@ export interface Field {
   mask?: string;
   maskCleanValue?: boolean;
   validationRegex?: string;
+  /** text: shown when `validationRegex` does not match. */
   errorMessage?: string;
+  /** Any input field: shown when it is required and empty, instead of the built-in text. */
+  requiredMessage?: string;
   /** boolean */
   defaultValue?: boolean;
   /** number */
@@ -114,6 +117,12 @@ export interface Field {
   nativeCameraSource?: 'camera' | 'photos' | 'prompt';
   maxFileSizeMB?: number;
   fileRequirementsText?: string;
+  /** file: several files in one question. The answer is then an array of files (`[]` when empty). */
+  multiple?: boolean;
+  /** file with `multiple`: most files it takes (integer, 1 or more). Absent: no limit. */
+  maxFiles?: number;
+  /** signature: which mode opens first, drawing (default) or typing the name. */
+  signatureMode?: 'draw' | 'type';
 }
 
 export interface Column {
@@ -156,6 +165,7 @@ export interface LocaleTranslations {
     placeholder?: string;
     subtitle?: string;
     errorMessage?: string;
+    requiredMessage?: string;
     options?: Record<string, string>;
     [property: string]: unknown;
   }>;
@@ -223,7 +233,7 @@ export interface ValidationError {
   key: string;
   message: string;
   pageIndex: number;
-  /** `"required"`, `"pattern"`, `"crossField"` or `"uploadPending"` (a file is still uploading). */
+  /** `"required"`, `"pattern"`, `"crossField"`, `"uploadPending"` (a file is still uploading), `"uploadFailed"` (a file that failed is still in the question) or `"itemCount"` (more files than `maxFiles`). */
   type: string;
   /** Set for errors inside a repeater item. */
   itemIndex?: number;
@@ -268,6 +278,15 @@ export interface FileRemovedContext {
   /** The schema field (for a repeater sub-field: its own key, plus `repeater: { key, itemIndex }`). */
   field: Field & { repeater?: { key: string; itemIndex: number } };
   reason: FileRemovedReason;
+  /** Position of the file in the answer it left (`0` for a field without `multiple`). Absent with `reason: 'discarded'`: that file was never in the answer. */
+  index?: number;
+}
+
+export interface BeforeFileRemoveContext {
+  /** The schema field (for a repeater sub-field: its own key, plus `repeater: { key, itemIndex }`). */
+  field: Field & { repeater?: { key: string; itemIndex: number } };
+  /** Position of the file in the answer (`0` for a field without `multiple`). */
+  index: number;
 }
 
 export interface UploadProviderContext {
@@ -289,12 +308,40 @@ export type CaptureProviderContext = UploadProviderContext;
 /**
  * Lets the host app capture the file of a `capture: "host"` field (e.g. with a Cordova/Capacitor
  * camera plugin) and resolve to its reference; the content never passes through JavaScript.
+ * Resolve to `null` (or `undefined`), or reject with an error whose `name` is `"AbortError"`, when the
+ * person cancelled: the field stays as it was. Any other rejection is a failed file, which blocks the form.
  */
-export type CaptureProvider = (field: UploadProviderContext['field'], context: CaptureProviderContext) => Promise<FileReference>;
+export type CaptureProvider = (field: UploadProviderContext['field'], context: CaptureProviderContext) => Promise<FileReference | null | undefined>;
+
+/** Where the form is, for a host that draws its own Back/Next/Send. */
+export interface NavigationState {
+  /** Absolute page index (position in `pages`). */
+  pageIndex: number;
+  /** First / last among the visible pages (pages hidden by a rule do not count). */
+  isFirstPage: boolean;
+  isLastPage: boolean;
+  /** `render()`, a page change, a restored draft, or an answer whose rules changed `isFirstPage` / `isLastPage`. */
+  reason: 'render' | 'page' | 'draft' | 'rules';
+}
+
+/** What an `onMessage` text is about. */
+export interface MessageContext {
+  reason?: 'validation' | 'submitted' | 'submitFailed' | 'fileType' | 'fileSize' | 'maxFiles';
+  /** `validation`: the errors that blocked the action on the page being shown. */
+  errors?: ValidationError[];
+  /** `submitFailed`: what `onSubmit` threw or rejected with. */
+  error?: unknown;
+  /** `fileType` / `fileSize` / `maxFiles`: the field's key. */
+  key?: string;
+}
 
 export interface OpenFormRendererOptions {
   containerEl: HTMLElement;
-  /** Fired on a successful validated submit. May return a promise. */
+  /**
+   * Fired on a successful validated submit. May return a promise: the form stays in its sending
+   * state until it settles, and a rejection with a string shows that text
+   * (anything else, an `Error` included, shows the translated `submitErrorToast`).
+   */
   onSubmit?: (answers: FormAnswers) => void | Promise<unknown>;
   /** Fired on every answer change. `changedKey` is the public field key. */
   onFieldChange?: (answers: FormAnswers, changedKey: string) => void;
@@ -322,6 +369,11 @@ export interface OpenFormRendererOptions {
    * Never fired for Base64 (no `uploadProvider`) answers.
    */
   onFileRemoved?: (reference: FileReference, context: FileRemovedContext) => void | Promise<unknown>;
+  /**
+   * Asked before the user's delete button removes a file, Base64 or reference. Return `false`, or a
+   * promise that resolves `false`, to keep it. A throw or rejection also keeps it (logged).
+   */
+  onBeforeFileRemove?: (file: FileAnswer | FileReference, context: BeforeFileRemoveContext) => boolean | void | Promise<boolean | void>;
   /** Prefix for every generated DOM id (default: unique `ofr<N>-`). */
   idPrefix?: string;
   /** Stylesheet URL for the handwriting font used by typed signatures (e.g. Caveat). */
@@ -336,6 +388,16 @@ export interface OpenFormRendererOptions {
   draftKey?: string;
   /** What `render()` does with a stored draft: ask (default), restore silently, or ignore it. */
   resumeDraft?: 'ask' | 'auto' | 'never';
+  /** Fired with the draft after it was restored (silently, from the prompt or through `restoreDraft()`). */
+  onDraftRestored?: (draft: FormDraft) => void;
+  /** `false` hides the Previous/Next/Submit bar; use `next()`, `previous()` and `submit()`. Enter in a text field then does nothing. Default `true`. */
+  showNavigation?: boolean;
+  /** Fired after every `render()`, page change and restored draft, and when an answer makes the page in view become, or stop being, the first or last visible one. */
+  onNavigationChange?: (navigation: NavigationState) => void;
+  /** When fields are marked wrong: on Next/Submit (default), also when a field is left, or also on every change. */
+  validateOn?: 'submit' | 'blur' | 'change';
+  /** Receives every message; the renderer then shows no toast of its own. */
+  onMessage?: (text: string, type: 'error' | 'success', context: MessageContext) => void;
 }
 
 /** A form in progress, as returned by `getDraft()` and accepted by `restoreDraft()`. */
@@ -345,6 +407,8 @@ export interface FormDraft {
   formId?: string;
   /** Every field's answer, including fields currently hidden or disabled. */
   answers: FormAnswers;
+  /** Mode and typed name of the signatures the person used; `itemIndex` and `subKey` inside a repeater item. */
+  signatures?: Array<{ key: string; itemIndex?: number; subKey?: string; mode: 'draw' | 'type'; name: string }>;
   pageIndex: number;
   /** ISO 8601 timestamp. */
   savedAt: string;
@@ -381,18 +445,29 @@ export class OpenFormRenderer {
 
   /** Renders (or re-renders in place). Schema and answers are copied, never modified. */
   render(schema: FormSchema | null, answers?: FormAnswers | null, readOnly?: boolean): void;
-  validate(options?: { showErrors?: boolean }): ValidationResult;
+  /** Without toasts, callbacks or focus changes (`showErrors` marks the wrong fields; default false). The whole form, one page (absolute index) or one top-level field. `{ valid: false, errors: [] }` when there is no such page or field. */
+  validate(options?: { page?: number; key?: string; showErrors?: boolean }): ValidationResult;
   submit(): Promise<SubmitResult>;
   getAnswers(): FormAnswers;
-  /** Returns false when no answerable field has that key. */
+  /** Returns false when no answerable field has that key. A `multiple` file field keeps its uploads in flight or failed. */
   setValue(key: string, value: unknown): boolean;
-  /** Returns true if the page was shown. False for an out-of-range index, a page hidden by its rules, or when forward validation blocks the move. */
+  /** Returns true if the page was shown. False for an out-of-range index, a page hidden by its rules, or when forward validation blocks the move (the first wrong page on the way is then shown instead). */
   goToPage(index: number): boolean;
+  /** Same as the Next button. False when validation blocks it (never in read-only mode) or on the last page. */
+  next(): boolean;
+  /** Same as the Previous button. False on the first page. */
+  previous(): boolean;
+  /** Whether the current page is the first visible one. */
+  isFirstPage(): boolean;
+  /** Whether the current page is the last visible one. */
+  isLastPage(): boolean;
+  /** Focuses a top-level field, opening its page (without validation). False when it is not shown or does not exist. */
+  focusField(key: string): boolean;
   /** Absolute indices of the pages not hidden by a page rule, in order. Empty before `render()` / after `destroy()`. */
   getVisiblePages(): number[];
   /** The in-progress record (null before `render()` / after `destroy()`). Never includes uploads in flight. */
   getDraft(): FormDraft | null;
-  /** Restores answers and the saved page (no validation, no callbacks). Returns false for an unusable draft. */
+  /** Restores answers and the saved page (no validation; only `onDraftRestored` fires). Returns false for an unusable draft. */
   restoreDraft(draft: FormDraft | string): boolean;
   /** Deletes the stored draft (when `draftStorage` is set) and cancels a pending save. */
   clearDraft(): Promise<void>;
@@ -480,7 +555,7 @@ export class OpenFormBuilder {
 /**
  * Error types of `OpenFormValidator.validateSubmission`: the renderer's `required`, `pattern` and
  * `crossField`, plus the server-only `invalidType` (value shape), `invalidOption` (not one of the
- * field's options), `itemCount` (repeater length outside minItems..maxItems) and `mask` (not what
+ * field's options), `itemCount` (repeater length outside minItems..maxItems, or more files than maxFiles) and `mask` (not what
  * the renderer stores for the field's mask).
  */
 export type SubmissionErrorType = 'required' | 'pattern' | 'crossField' | 'invalidType' | 'invalidOption' | 'itemCount' | 'mask';
@@ -536,7 +611,8 @@ export class OpenFormValidator {
   static getCleanValue(value: string, mask: string): string;
   /** A `number` answer as the renderer stores it (number, or null when empty). */
   static toNumberAnswer(value: unknown): number | null | unknown;
-  static hasFileAnswer(value: unknown): boolean;
+  /** `multiple`: the value of a field with `multiple`, an array. */
+  static hasFileAnswer(value: unknown, multiple?: boolean): boolean;
   static hasSignatureAnswer(value: unknown): boolean;
   static deepClone<T>(value: T): T;
 }

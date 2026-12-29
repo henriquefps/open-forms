@@ -13,7 +13,7 @@ This guide explains how to style **OpenForms** with CSS custom properties (CSS v
 | `.lightbox-overlay` | the renderer's image preview, appended to `<body>` |
 | `.openforms-action-sheet-backdrop` | the renderer's mobile "camera / file" picker, appended to `<body>` |
 | `#openforms-print-root` | the snapshot drawn by `renderer.print()` |
-| `.openforms-toast-container` | the builder's toast container, appended to `<body>` (`#toast-container` carries the tokens for a host-provided one) |
+| `.openforms-toast-container` | the toast container the builder or the renderer creates, appended to `<body>` (`#toast-container` carries the tokens for a host-provided one) |
 
 So the stylesheet doesn't:
 
@@ -74,12 +74,16 @@ Used for backgrounds, borders, inputs, and text hierarchies.
 | OpenForms token | Reads first | Description | Default |
 | :--- | :--- | :--- | :--- |
 | `--of-color-primary` | `--color-primary` | Primary action color / active state indicator | `#1068eb` |
-| `--of-color-primary-selected` | `--color-primary-selected` | Background for selected elements | `#e7f0fd` |
+| `--of-color-primary-selected` | none: 12% of `--of-color-primary` over `--of-color-neutral-0` | Background for selected elements | `#e2edfd` |
+| `--of-color-primary-on-selected` | none: 70% of `--of-color-primary`, the rest `--of-color-neutral-10` | Text and icons on that background | `#1351ac` |
 | `--of-color-primary-hover` | `--color-primary-hover` | Hover state for primary actions | `#0d52ba` |
 | `--of-color-secondary` | `--color-secondary` | Secondary action text & icons | `#4a5673` |
 | `--of-color-error` | `--color-error` | Destructive actions, validation errors | `#d43838` |
+| `--of-color-error-on-selected` | none: 75% of `--of-color-error`, the rest `--of-color-neutral-10` | Error colour on the selected background | `#a63131` |
 | `--of-color-success` | `--color-success` | Success confirmations & valid states | `#2e7d32` |
 | `--of-color-warning` | `--color-warning` | Warning state alerts | `#f9a825` |
+
+The selected background and the colours on it are derived with `color-mix()`, so they follow your primary. `--color-primary-selected` of the host page is not read: it is a light tint in OutSystems UI 2.x and a dark blue in 3.x. To choose your own, set `--of-color-primary-selected` on the component roots (and `--of-color-primary-on-selected` if the derived text colour doesn't read well on it). A very light primary (yellow, pale orange) may need a darker `--of-color-primary-on-selected` to reach 4.5:1. Browsers without `color-mix()` get `--of-color-neutral-2` with `--of-color-neutral-10` text.
 
 ### Typography
 
@@ -143,7 +147,7 @@ These tokens were added so the usual brand decisions don't need selector overrid
 | `--of-focus-ring-color` | Keyboard focus outline colour (*alias* of `--of-color-primary`) | `#1068eb` |
 | `--of-focus-ring-width` | Keyboard focus outline width | `2px` |
 | `--of-focus-ring-offset` | Gap between the element and its focus outline | `2px` |
-| `--of-focus-halo-color` | Soft glow around the focus outline (*alias* of `--of-color-primary-selected`) | `#e7f0fd` |
+| `--of-focus-halo-color` | Soft glow around the focus outline (*alias* of `--of-color-primary-selected`) | `#e2edfd` |
 | `--of-focus-halo-width` | Width of that glow; `0px` turns it off | `3px` |
 | `--of-input-bg` | Input background (*alias* of `--of-color-neutral-0`) | `#ffffff` |
 | `--of-input-color` | Input text (*alias* of `--of-color-neutral-10`) | `#1a1a1a` |
@@ -161,6 +165,24 @@ These have no OutSystems UI equivalent, so they don't read a host variable eithe
 | `--of-border` | Hairline borders on the image lightbox and a few dashed drop zones | `rgba(255, 255, 255, 0.08)` |
 | `--of-text-primary` | Lightbox close button | `#f3f4f6` |
 | `--of-text-secondary` | Lightbox caption | `#9ca3af` |
+| `--of-signature-ink` | Ink of drawn and typed signatures (*alias* of `--of-color-neutral-10`, the text colour) | `#1a1a1a` |
+
+The token is the ink **on screen**: the user draws, types and sees stored signatures (read-only, drafts, values you set) in it. It is live: a theme change recolours a signature at once, with no redraw (`.form-signature-ink` has the token as its background and the stored image as its mask, so a CSS filter on the canvas does not reach it). The **stored image always has dark ink** (`#1a1a1a`) on a transparent background, whatever the theme, so it can be read on white paper, in `print()` and in any other app. An image without a transparent background, such as a scan you load yourself, is shown as it is.
+
+### Classes for files, signatures and hidden parts
+
+These parts carry no inline styles, so a rule on the class is enough (no `!important`). The one exception is the width of `.form-file-progress-bar`, which is the upload's progress.
+
+| Part | Classes |
+| :--- | :--- |
+| Drop zone | `.form-file-uploader` (`.drag-over`, `.is-readonly`), `.form-file-uploader-title`, `.form-file-uploader-hint`, `.form-file-empty` (read-only, no file) |
+| List of a `multiple` field | `.form-input-container.is-multiple-files`, `.form-file-list` |
+| File row | `.form-file-details` (`.is-readonly`, `.is-uploading`, `.is-upload-error`), `.form-file-details-left`, `.form-file-preview-thumbnail`, `.form-file-info`, `.form-file-name`, `.form-file-size`, `.form-file-details-actions`, `.form-file-download-btn`, `.form-file-delete-btn` |
+| Signature | `.form-signature-box`, `.form-signature-pad`, `.form-signature-canvas`, `.form-signature-ink` (`.is-opaque`), `.form-signature-type`, `.form-signature-type-label`, `.form-signature-type-input`, `.form-signature-bar`, `.signature-mode-bar`, `.signature-mode-tab` (`.active`) |
+| Calculated and read-only numbers | `.form-input.is-readonly` |
+| Steps that can't be opened yet | `.renderer-step[aria-disabled="true"]` (their look weighs one class, so your own rule for `.renderer-step-bubble` wins) |
+
+Sections, rows and columns hidden by a rule have the `hidden` attribute, and the stylesheet keeps anything `[hidden]` out of the page whatever `display` you give it.
 
 ---
 
@@ -174,7 +196,6 @@ You don't need to do anything. If your page sets `--color-primary`, `--color-neu
 :root {
   --color-primary: oklch(0.584 0.235 292.8);          /* Royal Purple */
   --color-primary-hover: oklch(0.485 0.221 292.8);
-  --color-primary-selected: oklch(0.94 0.02 292.8);
 }
 ```
 
@@ -226,7 +247,6 @@ Apply the OutSystems UI-named tokens under a class or attribute on any ancestor 
   --color-neutral-10: oklch(0.988 0.003 106.5);
 
   --color-primary: oklch(0.93 0.007 106.5);
-  --color-primary-selected: oklch(0.286 0.016 107.4);
   --color-primary-hover: oklch(0.988 0.003 106.5);
   --color-secondary: oklch(0.737 0.021 106.9);
 

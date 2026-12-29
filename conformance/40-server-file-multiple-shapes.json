@@ -1,0 +1,139 @@
+{
+  "name": "server-file-multiple-shapes",
+  "description": "Every entry of a multiple file field must have the shape of a file; an array is not a value for a field without multiple.",
+  "schema": {
+    "schemaVersion": 2,
+    "formTitle": "Conformance",
+    "pages": [
+      {
+        "pageId": "p1",
+        "title": "p1",
+        "sections": [
+          {
+            "sectionId": "p1-s1",
+            "title": "",
+            "conditionalRules": [],
+            "rows": [
+              {
+                "rowId": "p1-r0",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-badEntry",
+                      "key": "badEntry",
+                      "type": "file",
+                      "label": "badEntry",
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r1",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-nullEntry",
+                      "key": "nullEntry",
+                      "type": "file",
+                      "label": "nullEntry",
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r2",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-text",
+                      "key": "text",
+                      "type": "file",
+                      "label": "text",
+                      "multiple": true
+                    }
+                  }
+                ]
+              },
+              {
+                "rowId": "p1-r3",
+                "columns": [
+                  {
+                    "width": 12,
+                    "field": {
+                      "id": "f-single",
+                      "key": "single",
+                      "type": "file",
+                      "label": "single"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "badEntry": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      },
+      {
+        "name": ""
+      }
+    ],
+    "nullEntry": [
+      null
+    ],
+    "text": "a.jpg",
+    "single": [
+      {
+        "name": "a.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "id": 1
+      }
+    ]
+  },
+  "serverOnly": true,
+  "expected": {
+    "valid": false,
+    "errors": [
+      {
+        "key": "badEntry",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "nullEntry",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "text",
+        "pageIndex": 0,
+        "type": "invalidType"
+      },
+      {
+        "key": "single",
+        "pageIndex": 0,
+        "type": "invalidType"
+      }
+    ],
+    "answers": {
+      "badEntry": [],
+      "nullEntry": [],
+      "text": [],
+      "single": ""
+    }
+  }
+}

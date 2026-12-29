@@ -4,7 +4,65 @@ All notable changes to OpenForms. Versions follow [semantic versioning](https://
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-29
+
+### Added
+- Renderer, buttons outside the form: `showNavigation: false` hides the Previous/Next/Submit bar; new methods `next()`, `previous()`, `isFirstPage()` and `isLastPage()`; `onNavigationChange({ pageIndex, isFirstPage, isLastPage, reason })` tells the host when to redraw its buttons (`reason`: `render`, `page`, `draft` or `rules`).
+- Renderer, messages to the host: with `onMessage(text, type, context)` the renderer shows no toast.
+- Renderer, validation while answering: `validateOn: 'submit' | 'blur' | 'change'` (default `'submit'`), and `validate({ page, key, showErrors })` for one page or one field.
+- `requiredMessage` on any input field (schema, translations and the builder's field properties): the text of its required error. `errorMessage` stays for the pattern.
+- A `captureProvider` can say that the person cancelled: it resolves `null` (or `undefined`), or rejects with an error whose `name` is `"AbortError"`. The question goes back to how it was before, with no error and no event.
+- `focusField(key)`, also for a field on another page.
+- `onDraftRestored(draft)`.
+- The form element has the class `is-readonly` in read-only mode.
+- Several files in one question: `multiple: true` and `maxFiles` on `file` fields. The answer is an array of files (`[]` when empty), shown as a list, with `uploadProvider`, `captureProvider` or Base64. The validator checks each entry's shape and `maxFiles` (`itemCount`). Files keep the order they were chosen in, and `setValue()` keeps the uploads in flight or failed. Fields without `multiple` keep their single value.
+- `onBeforeFileRemove(file, { field, index })`: return `false`, or a promise of `false`, to keep the file the user is deleting.
+- `onFileRemoved` also gets `index`, the file's position in the answer, so an Undo can put it back in the same place.
+- `signatureMode: "draw" | "type"` on `signature` fields: which mode opens first.
+- `--of-signature-ink`, the ink of signatures on screen (default: the text colour). The stored image always has dark ink, whatever the theme.
+- Builder: `multiple`, `maxFiles` and `signatureMode` in the field properties. `validateSchema` codes `invalid-max-files` and `invalid-signature-mode`.
+- `--of-color-primary-on-selected` and `--of-color-error-on-selected`: text and error colour on the selected tint.
+
+### Changed
+- **Behaviour change:** the selected tint (`--of-color-primary-selected`) is derived from `--of-color-primary`; the host's `--color-primary-selected` is no longer read.
+- **Behaviour change:** after a blocked Next or Submit the first wrong field takes the focus, and after a page change the new page's title does.
+- **Behaviour change:** a file that failed to upload (or to be captured) blocks Next, Submit and `validate()` while it is still shown, also in a question that is not required and in repeater items: error `type` `uploadFailed`, text `uploadFailedError` ("Not added. Try again or remove it."). A retry that succeeds, or removing the file, clears it. Before, the form was sent without the file. It applies to every host, with no option.
+- When `onSubmit` rejects with (or throws) a string, that text is shown. Anything else, an `Error` included, still shows `submitErrorToast`.
+- **Behaviour change:** Enter in a text field submits only on the last visible page. Before, on a page with a single text field, it submitted the whole form from any page and jumped to another page's errors. With `showNavigation: false` Enter does nothing.
+- **Behaviour change:** a later step (or `goToPage()`) refused because of a page in between opens the first wrong page, marks it and focuses its first wrong field. Before, the form stayed where it was and said nothing about where the problem is.
+- **Behaviour change:** the form is not editable while a promise returned by `onSubmit` is pending; answers typed then were not sent and were lost. It is editable again when the promise settles.
+- Error toasts stay until the next action, or a click on them, instead of 3.5 seconds.
+- Sections, rows and columns hidden by a rule use the `hidden` attribute, and the upload area, file row, signature, repeater rows and read-only numbers are styled by classes instead of inline styles. Load the `openforms.css` of the same version. Every class is listed in the release notes.
+
+### Fixed
+- With OutSystems UI 3, where `--color-primary-selected` is a dark blue, text on the selected tint was unreadable (1.35:1): completed step numbers, the "Step 2 of 2" label, the builder's page tab and selected field. Text on the tint now reaches 4.5:1.
+- Also with OutSystems UI 3: blue on grey when hovering a secondary button (Previous, Add item...), checkboxes drawn round, and low contrast on the builder's key chips and the upload progress bar.
+- A focused checkbox or radio button showed only a faint glow; it now has the focus outline of the other controls.
+- Builder: `isDirty()` stayed `true` after undoing every change of a schema without `crossFieldRules`; drawing no longer writes to the schema.
+- `restoreDraft()` asked `optionsProvider` for the same options again, for example when the OutSystems block rebuilt the form around what was typed.
+- The red mark of a field was cleared by any text, even when its pattern still failed. It now goes away only when the field passes, and returns if it fails again.
+- `aria-invalid` stayed on a corrected field until the next Next or Submit; it now follows the red mark.
+- A read-only form with an empty required field could not go to the next page; read-only forms no longer validate when changing page.
+- The toast container the renderer creates had no style from `openforms.css`; it now has the class `openforms-toast-container`.
+- An uploaded photo could not be opened with the keyboard, and the viewer did not take, keep or return the focus, nor close with Escape.
+- Steps that can't be opened yet looked and sounded like the ones that can: they have `aria-disabled` and their own look.
+- Required checkbox groups, matrices and file fields were not announced as required.
+- Signatures were drawn in a fixed dark ink, unreadable on a dark theme.
+- The ink on screen follows `--of-signature-ink` live when the theme changes, also in read-only mode.
+- A signature was stretched when shown at another width than it was signed at; it keeps its proportions.
+- Pressing "Draw" or "Type" when it was already chosen erased the signature, and after a page change or `setLocale()` the chosen mode and the typed name were lost.
+- `focusField()` on a radio group goes to the chosen option.
+- After a draft was restored, a typed signature showed "Draw" as chosen, and pressing "Type" to correct the name erased it. Drafts keep the mode and the typed name of each signature (`signatures`), also in repeater items. Drafts saved by 1.7.0 still restore, and 1.7.0 ignores the new key.
+- A repeater hidden by a rule and shown again still showed its old items, although their answers were gone.
+- The photo viewer held an image with an empty address.
+- At exactly 768px the phone layout was used instead of the tablet one.
+- Uploads in a repeater were all stopped when an item was deleted or `setValue()` changed the list. Now a `multiple` file question keeps its uploads in flight or failed while its item exists, also when `setValue()` changes other answers of the item, and a single-file question stops its upload only when its item goes or its value is replaced. Each upload ends in its own item; when `setValue()` changes the number of items and an item can't be told for certain, its uploads stop.
+- After Next or Submit, "Wait for the upload to finish." stayed on a file question when its upload failed or was cancelled.
+- A file still uploading is marked wrong only by Next, Submit or `validate({ showErrors: true })`.
+- The focus was lost when a chosen file took the place of the drop zone, and again when its upload ended. It now goes to the file and stays on it.
+- Matrices and file questions did not point to their error with `aria-describedby`, and a file question had its `aria-invalid` on the hidden picker; both are now on the control that takes the focus.
+
+## [1.7.0] - 2026-12-11
 
 ### Added
 - `OpenFormValidator` (`src/validator.js`): server-side validation of a submission with the renderer's rules. `OpenFormValidator.validateSubmission(schema, answers, { apiOptions })` returns `{ valid, errors, answers }`: the schema is normalised like the renderer does, hidden fields are cleared to a fixed point, formulas recomputed, and the required, pattern and cross-field checks run, plus server-only checks (`invalidType`, `invalidOption`, `itemCount`, `mask`). Errors are `{ key, type, pageIndex }` (plus `itemIndex`/`subKey`/`rowKey`) with no message, to localise from `type`. `answers` is what `getAnswers()` would return. A missing or broken schema throws a `TypeError`. Disabled fields are not in `getAnswers()`: the host merges its own values for prefilled/disabled fields before validating. Standalone like the other scripts: no DOM, no dependencies, `require()` or a script tag. JSON conformance vectors in `conformance/` for ports to other languages. See "Server-side validation" in the Integration Guide.

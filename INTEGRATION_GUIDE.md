@@ -13,13 +13,13 @@ You can load OpenForms assets directly using **jsDelivr**:
 
 ```html
 <!-- Stylesheet -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/openforms.css">
 
 <!-- Visual Builder (OpenFormBuilder) -->
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/builder.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/builder.js"></script>
 
 <!-- Form Player / Renderer (OpenFormRenderer) -->
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/renderer.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/renderer.js"></script>
 ```
 
 A third file, `validator.js` (`OpenFormValidator`), re-checks submissions on your server; see [section 8](#8-server-side-validation).
@@ -39,7 +39,7 @@ Importing never touches `window` or `document`, so it is safe in Node or during 
 **TypeScript.** `src/openforms.d.ts` declares both classes, their options and callbacks, and the schema and answer types (`FormSchema`, `Field`, `FormAnswers`, …). Reference it from your project, for example by copying it next to your sources, or straight from the CDN:
 
 ```ts
-/// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.d.ts" />
+/// <reference path="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/openforms.d.ts" />
 ```
 
 and `import type { FormSchema } from './openforms'` when you use a local copy.
@@ -119,8 +119,11 @@ Each `render()` call starts a fresh record: attachments, signature pads and load
 | :--- | :--- | :--- |
 | `onSubmit` | `(answers) => void \| Promise` | After a submit passed validation. `answers` is the same object `getAnswers()` returns. |
 | `onFieldChange` | `(answers, changedKey) => void` | After every answer change: typing, choices, signatures (when a stroke ends, and while typing a typed signature), file upload/delete, camera photos, repeater items added/removed, `setValue()`. `answers` is a deep copy of **all** answers (including fields currently hidden or disabled; useful for drafts). `changedKey` is the top-level field key (the repeater's key for an edit inside a repeater item). |
-| `onPageChange` | `(index, page) => void` | After the visible page changes (Next/Previous, step tabs, `goToPage()`, or a failed submit jumping to the invalid page). `page` is a copy of the page's schema. Not called by `render()`. |
+| `onPageChange` | `(index, page) => void` | After the visible page changes (Next/Previous, step tabs, `goToPage()`, or a refused step or failed submit opening the invalid page). `page` is a copy of the page's schema. Not called by `render()`. |
+| `onNavigationChange` | `({ pageIndex, isFirstPage, isLastPage, reason }) => void` | After every `render()`, page change and restored draft, and when an answer makes the current page the first or last visible one, or no longer so (see "Your own buttons" below). |
 | `onDraftChange` | `(draft) => void` | Debounced after a real change (see "Drafts and resume"). Not called by `render()` or `restoreDraft()`. |
+| `onDraftRestored` | `(draft) => void` | After a draft was restored: silently (`resumeDraft: 'auto'`), from the prompt, or through `restoreDraft()`. |
+| `onMessage` | `(text, type, context) => void` | Every message the renderer would show as a toast (see "Messages" below). |
 | `onValidationError` | `(errors) => void` | When validation blocks a user action or `submit()`/`goToPage()`. `errors` has the same shape as `validate().errors`. |
 
 Callbacks always receive copies: changing them does not change the form.
@@ -132,7 +135,14 @@ renderer.validate();                       // { valid, errors: [{ key, message, 
 renderer.validate({ showErrors: true });   // ...and mark the invalid fields on the current page
 renderer.getAnswers();                     // what a submit would send right now (deep copy)
 renderer.setValue('country', 'PT');        // set an answer from code
+renderer.validate({ page: 0 });            // only one page
+renderer.validate({ key: 'email', showErrors: true }); // only one field
 renderer.goToPage(2);                      // true if page 2 is now shown
+renderer.next();                           // same as the Next button; true if the page changed
+renderer.previous();                       // same as the Previous button
+renderer.isFirstPage();                    // true on the first visible page
+renderer.isLastPage();                     // true on the last visible page (where Submit goes)
+renderer.focusField('email');              // focus a field, opening its page if needed
 renderer.getVisiblePages();                // [0, 3]: indices of the pages not hidden by a page rule
 renderer.getDraft();                       // the form in progress (see "Drafts and resume")
 renderer.restoreDraft(draft);              // put it back
@@ -140,10 +150,13 @@ await renderer.clearDraft();               // delete the stored draft
 await renderer.submit();                   // same as clicking the submit button
 ```
 
-- **`validate({ showErrors = false })`** checks every page (including pages not opened yet) without toasts or callbacks. Each error is `{ key, message, pageIndex, type }`, where `type` is `"required"`, `"pattern"`, `"crossField"` or `"uploadPending"` (a file is still uploading); an error inside a repeater item also has `itemIndex` and `subKey` (and `key` is the repeater's key). `showErrors: true` marks the invalid fields that are on screen; it does not change page. To show another page's errors, call `goToPage(errors[0].pageIndex)` and then `validate({ showErrors: true })`.
+- **`validate({ page, key, showErrors = false })`** checks every page (including pages not opened yet) without toasts, callbacks or focus changes. `page` (absolute index) limits it to one page and `key` to one top-level field (a repeater includes its items); a page or key that does not exist gives `{ valid: false, errors: [] }` and a console warning. Each error is `{ key, message, pageIndex, type }`, where `type` is `"required"`, `"pattern"`, `"crossField"`, `"uploadPending"` (a file is still uploading), `"uploadFailed"` (a file that failed is still in the question) or `"itemCount"` (more files than `maxFiles`); an error inside a repeater item also has `itemIndex` and `subKey` (and `key` is the repeater's key). `showErrors: true` marks the invalid fields that are on screen; it does not change page. To show another page's errors, call `goToPage(errors[0].pageIndex)` and then `validate({ showErrors: true })`.
 - **`getAnswers()`** returns `{ fieldKey: value }` for the fields that are visible and enabled according to the rules, the same filtering as a submit. Headers and paragraphs are left out. It is a copy and never contains internal keys.
-- **`setValue(key, value)`** sets a top-level field's answer as if the user had entered it: the field on screen updates, formulas and rules run, and `onFieldChange(answers, key)` fires. It works for fields on other pages too. A repeater takes an array of item objects, a file takes `{ name, size, type, content }`. It returns `false` (and logs a warning) when no field has that key. If a rule hides the field, the rule clears the value again, just as it would after a user edit.
-- **`goToPage(index)`** follows the same rules as the step tabs: going back is always allowed; going forward requires every page from the current one up to the page before `index` to be valid. If one isn't, the form stays on the current page, marks its invalid fields, shows the validation toast, fires `onValidationError` and returns `false`.
+- **`setValue(key, value)`** sets a top-level field's answer as if the user had entered it: the field on screen updates, formulas and rules run, and `onFieldChange(answers, key)` fires. It works for fields on other pages too. A repeater takes an array of item objects, a file takes `{ name, size, type, content }` (an array of them when the field has `multiple`; its uploads in progress or failed are kept). It returns `false` (and logs a warning) when no field has that key. If a rule hides the field, the rule clears the value again, just as it would after a user edit.
+- **`goToPage(index)`** follows the same rules as the step tabs: going back is always allowed; going forward requires every page from the current one up to the page before `index` to be valid. If one isn't, the first invalid page opens (it may be the current one; `onPageChange` fires when it isn't), its invalid fields are marked, the first one takes the focus, the validation toast is shown, `onValidationError` fires and the result is `false`. A read-only form is never blocked.
+- **`next()` / `previous()`** do what the buttons do: `next()` validates the current page first and returns `false` when it is blocked or there is no next page; `previous()` never validates.
+- **`isFirstPage()` / `isLastPage()`** count only the visible pages. With page branching an answer can change them; `onNavigationChange` tells you when.
+- **`focusField(key)`** moves the focus to a top-level field. On a radio group it goes to the chosen option, or the first one when none is chosen. If the field is on another page, that page opens without validation (and `onPageChange` fires). It returns `false` when the field does not exist or a rule hides it.
 - **`getVisiblePages()`** returns the absolute indices of the pages that page rules (`conditionalRules` on a page, see the [Schema Reference](SCHEMA_REFERENCE.md#page-branching-rules-on-a-page)) currently leave visible. With page branching, `goToPage(index)` returns `false` for a hidden page, Next/Previous and the step tabs skip hidden pages, `onPageChange(index, page)` still reports the absolute index (also when the current page was hidden by an answer and the form moved to a visible one), `getDraft().pageIndex` stays absolute and `restoreDraft()` onto a hidden page opens the nearest visible one.
 - **`submit()`** runs the submit button's path and returns a promise of `{ submitted, answers?, errors, error? }`. If validation fails, it opens the first page with errors, marks them, shows the validation toast and fires `onValidationError`; `onSubmit` is not called. Read-only forms never submit.
 
@@ -164,11 +177,72 @@ It is static, does not modify the schema and does not need a renderer instance (
 
 `onSubmit` can return a promise, for example the `fetch()` that saves the answers:
 
-- the submit button is disabled (and the form has `aria-busy="true"`) until the promise settles; calling `submit()` again in the meantime returns the same pending promise;
+- the form is not editable until the promise settles: the page's fields are `inert`, the submit button is disabled and the form element has `aria-busy="true"` (use it to style the wait). `setValue()` still works, but a value set now is not in what was sent; calling `submit()` again in the meantime returns the same pending promise;
 - the success toast (`validationToastSuccess`) appears only once the promise resolves;
-- if it rejects (or `onSubmit` throws), an error toast (`submitErrorToast`, translated, overridable via `translations`) is shown, the form stays as it was and the user can submit again. `submit()` then resolves with `{ submitted: false, error }`.
+- if it rejects (or `onSubmit` throws), an error is shown: your own text when you reject with a string (`return Promise.reject('The server is down, try again later')` or `throw 'text'`), otherwise, also for an `Error`, the translated `submitErrorToast` (overridable via `translations`); the form stays as it was and the user can submit again. `submit()` then resolves with `{ submitted: false, error }`.
 
 If `onSubmit` returns nothing, the success toast is shown right after it runs.
+
+### Your own buttons
+
+`showNavigation: false` hides the Previous/Next/Submit bar. Drive the form from your own buttons:
+
+```javascript
+const renderer = new OpenFormRenderer({ containerEl, onSubmit, showNavigation: false, onNavigationChange });
+renderer.render(schema); // calls onNavigationChange
+
+backButton.onclick = () => renderer.previous();
+nextButton.onclick = () => (renderer.isLastPage() ? renderer.submit() : renderer.next());
+
+function onNavigationChange({ isFirstPage, isLastPage }) {
+  backButton.disabled = isFirstPage;
+  nextButton.textContent = isLastPage ? 'Send' : 'Next';
+}
+```
+
+`onNavigationChange({ pageIndex, isFirstPage, isLastPage, reason })` is all you need to draw them. `pageIndex` is the absolute index; `isFirstPage` and `isLastPage` count only the visible pages. `reason` is:
+
+- `'render'`: once after every `render()`;
+- `'page'`: after a page change, just before `onPageChange`, which keeps firing only then;
+- `'draft'`: after a draft is restored (with `resumeDraft: 'auto'` it follows the `'render'` one);
+- `'rules'`: an answer hid or showed other pages, so the current page became, or stopped being, the first or last one.
+
+`submit()` returns a promise, so your button can show the sending state until it resolves.
+
+**Enter in a text field.** With the bar shown, Enter submits on the last visible page, like the Submit button, and does nothing on the others. With `showNavigation: false` it does nothing on any page: if you want it to act, listen for `keydown` on your container and call your button's action.
+
+### Messages
+
+By default messages are toasts: a success toast fades after 3.5 seconds; an error toast stays until the next action (an answer, a page change, another message or a submit) or a click on it. With `onMessage` the renderer shows no toast and your function receives each message:
+
+```javascript
+onMessage: (text, type, context) => showBanner(text, type) // type: 'error' | 'success'
+```
+
+`context.reason` says what it is about: `'validation'` (with `errors`), `'submitted'`, `'submitFailed'` (with `error`), `'fileType'`, `'fileSize'` or `'maxFiles'` (with the field's `key`).
+
+### When fields are marked wrong
+
+| `validateOn` | A field is checked |
+| :--- | :--- |
+| `'submit'` (default) | on Next and Submit |
+| `'blur'` | also when the user leaves it (a radio group, matrix or signature counts as one field) |
+| `'change'` | also on every change to it |
+
+Once a field is marked, its mark (the `is-invalid` class, `aria-invalid` and the error text) follows every later change whatever `validateOn` says: it goes away only when the field really passes and returns if it fails again. A file still uploading is marked only by Next, Submit or `validate({ showErrors: true })`, never by leaving the field or changing it.
+
+To know the current errors yourself, for example after a blur to update your own summary, call `validate({ page, showErrors: false })`: it returns them without marking anything or showing a message.
+
+```javascript
+containerEl.addEventListener('focusout', () => {
+  const { errors } = renderer.validate({ page: currentPage, showErrors: false }); // currentPage: pageIndex from onNavigationChange
+  showSummary(errors);
+});
+```
+
+After a blocked Next, step or Submit the first wrong field takes the focus. After a page change the focus goes to the new page's title, so a screen reader announces it.
+
+In read-only mode the form element has the class `is-readonly`.
 
 ### Answer values
 
@@ -176,7 +250,7 @@ Answers are keyed by field `key`; see the value shape per field type in the [Sch
 
 ### Texts and languages
 
-Every text the renderer adds itself (buttons, "Yes / No", "Add Item", "Item #{n}", upload and image-preview labels, error messages, file-size units, print strings) is translated for English, pt-BR and es-ES through the `locale` option / `setLocale()`. Override any of them with `translations: { key: 'text' }`; the keys are listed in `docs/renderer-translations.json` (`{n}` and `{date}` are replaced). Numbers shown by the renderer (calculated fields, file sizes, print) use the active locale's format, while the stored answer stays a plain number. Texts that belong to the form itself (labels, placeholders, `errorMessage` of fields and cross-field rules, options) are translated in the schema's `translations` node — see SCHEMA_REFERENCE.md.
+Every text the renderer adds itself (buttons, "Yes / No", "Add Item", "Item #{n}", upload and image-preview labels, error messages, file-size units, print strings) is translated for English, pt-BR and es-ES through the `locale` option / `setLocale()`. Override any of them with `translations: { key: 'text' }`; the keys are listed in `docs/renderer-translations.json` (`{n}` and `{date}` are replaced). Numbers shown by the renderer (calculated fields, file sizes, print) use the active locale's format, while the stored answer stays a plain number. Texts that belong to the form itself (labels, placeholders, `requiredMessage`, `errorMessage` of fields and cross-field rules, options) are translated in the schema's `translations` node — see SCHEMA_REFERENCE.md.
 
 ### Several forms on one page
 
@@ -275,9 +349,10 @@ With `fetch` the same provider is shorter but has no progress bar (the bar stays
 
 - The upload starts as soon as the user picks, drops or captures a file, after the usual `maxFileSizeMB` and `acceptedTypes` checks. The field shows the name, size and a progress bar (`role="progressbar"` with `aria-valuenow`), a **Cancel** button while uploading, and **Retry** (plus a remove button) with your error message if the promise rejects (an error without a message shows the translated `uploadFailedDefault`).
 - Cancel, `render()` and `destroy()` abort the `signal`. Ignore the rejection that follows; a result that arrives after an abort is never stored in the answers; it is reported through `onFileRemoved` with `reason: "discarded"` so you can clean up.
-- A required file field is satisfied only by a completed upload. While any upload is still running, `validate()` and `submit()` report an error of `type: "uploadPending"` on that field ("Wait for the upload to finish."); submit never waits silently. A failed upload counts as no file. `getAnswers()` never includes an upload in progress.
+- A required file field is satisfied only by a completed upload. While any upload is still running, `validate()` and `submit()` report an error of `type: "uploadPending"` on that field ("Wait for the upload to finish."); submit never waits silently. `getAnswers()` never includes an upload in progress or failed.
+- A failed upload that is still shown also blocks Next and Submit, required or not: `type: "uploadFailed"` ("Not added. Try again or remove it.", translation key `uploadFailedError`). A **Retry** that succeeds, or removing the file, clears it. Files in a question hidden by a rule or on a hidden page never block. `uploadPending` and `uploadFailed` exist only in the browser: a server never sees these files, so `OpenFormValidator` does not report them.
 - `onFieldChange` fires when an upload completes and when a file is removed, not on progress ticks.
-- `onFileRemoved(reference, { field, reason })` tells you a reference left the form, so you can delete the file on your server. It is called for references only (also ones you pre-filled through `render(schema, answers)`), never for Base64 answers. A throw or rejection in it is logged, never shown. `reason` says why:
+- `onFileRemoved(reference, { field, reason, index })` tells you a reference left the form, so you can delete the file on your server. It is called for references only (also ones you pre-filled through `render(schema, answers)`), never for Base64 answers. A throw or rejection in it is logged, never shown. `reason` says why:
 
   | `reason` | When |
   | :--- | :--- |
@@ -287,11 +362,46 @@ With `fetch` the same provider is shorter but has no progress bar (the bar stays
   | `"itemRemoved"` | The user deleted the repeater item that held the file. |
   | `"discarded"` | An upload resolved **after** it was aborted (Cancel, a retry, `render()`, `destroy()`, or the field being hidden). The reference was never an answer: delete what you stored. |
 
-  Dismissing a failed upload does not call it (there is no reference). `field` is as described above (repeater sub-fields carry `repeater: { key, itemIndex }`).
-- Works for file fields inside repeaters (each item uploads on its own; deleting a repeater item aborts the uploads still running in that repeater).
+  Dismissing a failed upload does not call it (there is no reference). `field` is as described above (repeater sub-fields carry `repeater: { key, itemIndex }`). `index` is the file's position in the answer it left (`0` without `multiple`; absent for `"discarded"`).
+- Works for file fields inside repeaters (each item uploads on its own; deleting an item aborts the uploads still running in it). The uploads of the other items go on and end in their own item, even when it moves up; `repeater.itemIndex` in the provider's `context.field` is the item's position when the upload started.
 - Images uploaded in the session are previewed from an object URL, revoked when the file is deleted, the form re-rendered or `destroy()` is called. A stored reference is previewed and linked from its `url` only if it starts with `https:`, `http:`, `blob:` or `data:`; anything else (`javascript:`, ...) is ignored and the file is shown by name and size. `print()` shows images from safe URLs and lists the other files by name.
 - Pre-filled answers can be references too: `render(schema, { photo: { name: 'a.jpg', size: 1234, type: 'image/jpeg', id: '9f2c' } })`.
 - Without an `uploadProvider` nothing changes: Base64 in the answers, with the memory cost described above.
+
+### Several files in one question (`multiple`)
+
+`{ "type": "file", "key": "photos", "multiple": true, "maxFiles": 5 }` lets the user add several files to one question. The answer is an array of the same objects a single field holds (Base64 files, or references with an `uploadProvider` or a `captureProvider`), and `[]` when empty:
+
+- The drop zone stays, with the list of files under it. Each row has its own preview, download and delete button and, while uploading, its own progress, **Cancel** and **Retry**.
+- `maxFiles` counts stored files and uploads in progress or failed. Files over the limit are refused with a message (`onMessage` gets the reason `'maxFiles'`), and the drop zone is hidden while the list is full. More files than the limit coming from your code (`render()`, `setValue()`, a draft) are kept, and `validate()` reports `type: "itemCount"`.
+- `uploadProvider` is called once per file; `captureProvider` once per tap, each capture joining the list. Files are listed and stored in the order they were chosen, whichever upload finishes first.
+- `onFileRemoved` fires once per reference, with the same reasons (never `"replaced"`: a new file does not replace another).
+- A record stored while the field held a single file opens as a list of one. Fields without `multiple` keep their single value.
+
+- `setValue()` replaces the stored files only: uploads in progress or failed stay in the list. To offer Undo, put the file back at its `index` in the current answer:
+
+  ```javascript
+  onFileRemoved: (file, { field, reason, index }) => {
+    if (reason !== 'removed' || !field.multiple || field.repeater) return;
+    showUndo(() => {
+      const files = renderer.getAnswers()[field.key]; // read it now, not when the file was removed
+      files.splice(index, 0, file);
+      renderer.setValue(field.key, files);
+    });
+  }
+  ```
+
+  Delete the file on your server only once Undo is no longer offered. `setValue()` on a repeater keeps the uploads of the items that are still in the list, at any position. While the list keeps its length you can change an item's other answers (trim a name, fill a computed one): it is found by its position. When the length changes, an item is found only by being equal to exactly one item of the new list; otherwise its uploads stop, and a file that still arrives is reported through `onFileRemoved` with `"discarded"`. So add or remove items in one `setValue()` and change answers in another. A `multiple` file question in an item keeps its uploads in progress or failed while the item is in the list, as a top-level one does; a single-file question stops its upload when you replace its value.
+
+### Asking before a file is removed (`onBeforeFileRemove`)
+
+`onBeforeFileRemove(file, { field, index })` is called when the user presses a file's delete button, for single and `multiple` fields, Base64 or reference. `index` is the file's position in the answer (`0` without `multiple`). Return `false`, or a promise that resolves `false`, to keep the file; anything else removes it. If it throws or rejects, the file is kept and the error is logged.
+
+```javascript
+onBeforeFileRemove: (file) => myDialog.confirm(`Delete ${file.name}?`),   // Promise<boolean>
+```
+
+It is not called when a rule hides the field, a new upload replaces the file or a repeater item is deleted.
 
 ### Capturing files in the host app (`captureProvider`)
 
@@ -314,7 +424,8 @@ const renderer = new OpenFormRenderer({
 - **Schema:** `{ "type": "file", "key": "photo", "label": "Photo", "capture": "host" }`. The other values are `"picker"` (default) and `"camera"` (browser camera: the input gets `capture="environment"`; the rest works as for a picked file, with or without an `uploadProvider`).
 - **Provider arguments:** `field` is the schema field (for a repeater sub-field its own `key`/`id`, plus `repeater: { key, itemIndex }`); the second argument carries `field`, `locale`, `signal` (aborted by Cancel, `render()` and `destroy()`) and an optional `onProgress(fraction)`.
 - **Resolves to:** a `FileReference` (`{ name, size, type, url?, id?, ...extra }`), the same shape as an `uploadProvider` result. If `name` is missing the field label is used. Required, `maxFileSizeMB` (when the reference carries `size`), `onFieldChange`, drafts, `print()` and read-only mode treat it like an uploaded reference.
-- **Same UI and bookkeeping as an upload:** in-flight state with **Cancel**, failure message with **Retry** (a rejection or a synchronous throw; the error's `message` is shown, otherwise the translated `uploadFailedDefault`), `validate()` reporting `uploadPending` while it runs, and `onFileRemoved(reference, { field, reason })` when the file is removed, replaced, hidden or discarded.
+- **Same UI and bookkeeping as an upload:** in-flight state with **Cancel**, failure message with **Retry** (a rejection or a synchronous throw; the error's `message` is shown, otherwise the translated `uploadFailedDefault`), `validate()` reporting `uploadPending` while it runs and `uploadFailed` while a failed capture is still shown, and `onFileRemoved(reference, { field, reason, index })` when the file is removed, replaced, hidden or discarded.
+- **The person closed the camera:** resolve `null` (or `undefined`), or reject with an error whose `name` is `"AbortError"`. The field goes back to how it was, with no message, error or event, and keeps the files it had; if this was a **Retry**, the failed row goes too. Any other rejection is a failed file, which blocks Next and Submit. This is only for `captureProvider`: an `uploadProvider` that resolves `null` lost a file the person chose, so it counts as a failure.
 - Dragging a file onto a `capture: "host"` field is ignored. In read-only mode nothing is captured and the stored reference is shown.
 - Without a `captureProvider` the field falls back to the normal file picker (a warning is logged once per renderer). `capture: "host"` takes precedence over `useNativeCamera` for that field.
 
@@ -325,14 +436,15 @@ Let people leave a long form and come back to it. A draft is the form in progres
 ```javascript
 const draft = renderer.getDraft();
 // { version: 1, schemaVersion: 2, formId?: 'claim', answers: {...}, pageIndex: 1,
+//   signatures?: [{ key: 'sign', mode: 'type', name: 'Ana' }],
 //   savedAt: '2026-11-04T12:03:11.000Z', complete: false }
 
 renderer.render(schema);
 renderer.restoreDraft(draft);   // true; answers + page restored, rules and formulas re-run
 ```
 
-- **`getDraft()`** returns a deep copy. `answers` holds every field, also the ones a rule currently hides or disables (like `onFieldChange`, unlike `getAnswers()`). Uploads still in flight (`uploadProvider`) are never included. It returns `null` before `render()` and after `destroy()`.
-- **`restoreDraft(draft)`** (call it after `render(schema)`; it also accepts the JSON string) puts the answers back and opens the saved page straight away: the page is clamped to the pages that exist, and, unlike `goToPage()`, nothing is validated on the way. Formulas and rules are re-evaluated, signatures and files are redrawn. It fires no `onSubmit`, `onFieldChange`, `onPageChange` or `onDraftChange`. It returns `false` when the draft is not usable.
+- **`getDraft()`** returns a deep copy. `answers` holds every field, also the ones a rule currently hides or disables (like `onFieldChange`, unlike `getAnswers()`). Uploads still in flight (`uploadProvider`) are never included. `signatures` holds the mode (draw or type) and typed name of each signature the person used, so they can still correct the name after resuming; `getAnswers()` does not have it. It returns `null` before `render()` and after `destroy()`.
+- **`restoreDraft(draft)`** (call it after `render(schema)`; it also accepts the JSON string) puts the answers back and opens the saved page straight away: the page is clamped to the pages that exist, and, unlike `goToPage()`, nothing is validated on the way. Formulas and rules are re-evaluated, signatures and files are redrawn. It fires `onDraftRestored(draft)`, but no `onSubmit`, `onFieldChange`, `onPageChange` or `onDraftChange`. It returns `false` when the draft is not usable.
 - **Schema changed since the draft was saved?** Answers whose key no longer exists (or whose value no longer fits the field, e.g. text where a checkbox is now expected) are dropped, a single `console.warn` lists them, and the form still opens. Nothing throws.
 - **`onDraftChange(draft)`** is called after a real change (typing, choices, signature, upload completed or removed, repeater items, `setValue()`, page changes), debounced by `draftDebounceMs` (default `800`). A change still waiting when `destroy()` runs, or the page is being hidden, is delivered first so nothing is lost.
 
@@ -579,7 +691,7 @@ const OpenFormValidator = require('./openforms/validator.js');
 
 ```html
 <!-- Any page or JS runtime with a global scope (the class becomes window.OpenFormValidator) -->
-<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/validator.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/validator.js"></script>
 ```
 
 Pin the same version as the renderer that showed the form, so both apply the same rules.
@@ -610,11 +722,12 @@ Each error is `{ key, type, pageIndex }`. Inside a repeater item it also has `it
 | `invalidType` | The value has a shape the renderer never stores for that field type (for example a number for a `text` field, a string for `checkbox`, an impossible date, a file without `name`) | server only |
 | `invalidOption` | A `dropdown`/`radio` value, a `checkbox` value or a `matrix` cell is not one of the field's options (static options, or `apiOptions` for api fields) | server only |
 | `itemCount` | A repeater has fewer items than `minItems` (default 0) or more than `maxItems` (default 10) | server only |
+| `itemCount` | A `file` field with `multiple` has more files than `maxFiles` | same check |
 | `mask` | A masked `text`/`number` value is not what the renderer stores for that mask (re-applying the mask, with `maskCleanValue`, would change it) | server only |
 
 `OpenFormValidator.ERROR_TYPES` lists them. Errors carry no text: translate them in your own language from `type`, and add the field's label from the schema (`translations[locale].fields[key].label` or `label`). For `crossField`, the rule's `errorMessage` is in `schema.crossFieldRules`; for `pattern`, the field's `errorMessage`. The renderer's built-in messages are in [renderer-translations.json](./renderer-translations.json) (`requiredFieldBubble`, `patternValidationBubble`, `crossFieldDefaultError`) if you want the same wording.
 
-Expected shapes, per field type: `text`/`textarea`/`signature` a string; `date` `""` or a real date written `YYYY-MM-DD`; `number` a number or `null` (or text, for a mask that keeps literal characters); `boolean` `true`/`false`; `dropdown`/`radio` a string or number; `checkbox` an array of strings or numbers, or `""`; `matrix` an object of row key to option value (unknown row keys are dropped); `repeater` an array of objects; `file` `""` or an object with a non-empty string `name` (`size` a non-negative number, `type`/`content`/`url` strings and `id` a string or number when present; other keys are kept). See the [Schema Reference](SCHEMA_REFERENCE.md#field-types-reference).
+Expected shapes, per field type: `text`/`textarea`/`signature` a string; `date` `""` or a real date written `YYYY-MM-DD`; `number` a number or `null` (or text, for a mask that keeps literal characters); `boolean` `true`/`false`; `dropdown`/`radio` a string or number; `checkbox` an array of strings or numbers, or `""`; `matrix` an object of row key to option value (unknown row keys are dropped); `repeater` an array of objects; `file` `""` or an object with a non-empty string `name` (`size` a non-negative number, `type`/`content`/`url` strings and `id` a string or number when present; other keys are kept), or an array of those objects with `multiple`. See the [Schema Reference](SCHEMA_REFERENCE.md#field-types-reference).
 
 **Hidden fields.** The validator settles the answers exactly like the renderer before it validates: formulas are recalculated (a hidden calculated field stays `null`), and fields hidden by their page, section or own rules, and repeater sub-fields hidden in an item, are reset on every page, repeated until nothing changes (at most 10 passes). Disabled fields are not reset, but are left out of the answers and of validation. So a stale answer of a field the user could not see neither blocks nor reaches you. Details in the [Schema Reference, section 5](SCHEMA_REFERENCE.md#hidden-answers-are-cleared-on-every-page-until-stable).
 
@@ -632,6 +745,6 @@ const result = OpenFormValidator.validateSubmission(schema, answers);
 - Who may submit or edit the record: authentication and authorisation are yours.
 - Files: it checks the shape of the reference, not the file. Check the real content, type and size (`maxFileSizeMB`, `acceptedTypes`) where you store it, for example in your `uploadProvider` endpoint.
 - Options of `optionsType: 'api'` fields when you pass no `apiOptions` for them.
-- The `uploadPending` error of the renderer, which only exists in a browser.
+- The `uploadPending` and `uploadFailed` errors of the renderer, which only exist in a browser.
 
 **Conformance vectors (ports to .NET, Java, Python, ...).** The folder [`conformance/`](./conformance/) holds JSON test cases, each `{ name, description, schema, answers, options?, expected: { valid, errors, answers }, serverOnly? }`. They are the contract of this validator: the JavaScript validator passes all of them, and every case not marked `serverOnly` also gives the same errors and answers in the real renderer. To port the validator to another language, run every vector through your implementation and compare `valid`, `errors` (same order) and `answers` (deep equality). `serverOnly: true` marks cases for checks the renderer does not perform (types, options, item counts, masks, unknown keys).

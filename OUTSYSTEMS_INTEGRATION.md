@@ -1,7 +1,7 @@
 # OpenForms — OutSystems Integration Guide
 
 > **Compatible with:** OutSystems 11 (Reactive Web) and OutSystems Developer Cloud (ODC)  
-> **Component version:** the examples pin `open-forms@1.7.0` on jsDelivr; use the version you are deploying.  
+> **Component version:** the examples pin `open-forms@1.8.0` on jsDelivr; use the version you are deploying.  
 > **Author:** Henrique Silva (contact@hfps.dev) — [hfps.dev](https://hfps.dev)
 
 This guide shows how to run the OpenForms **renderer** (and, optionally, the **builder**) inside an OutSystems Reactive app, in both O11 and ODC. For the generic API see [INTEGRATION_GUIDE.md](./INTEGRATION_GUIDE.md); for the schema see [SCHEMA_REFERENCE.md](./SCHEMA_REFERENCE.md); for theming see [customization.md](./customization.md).
@@ -11,22 +11,23 @@ This guide shows how to run the OpenForms **renderer** (and, optionally, the **b
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [How to call Client Actions from a JavaScript node](#how-to-call-client-actions-from-a-javascript-node)
-3. [Add the scripts and styles](#add-the-scripts-and-styles)
-4. [Render a form in a Block](#render-a-form-in-a-block)
-5. [Dynamic options (`optionsProvider`)](#dynamic-options-optionsprovider)
-6. [Handle the submitted answers](#handle-the-submitted-answers)
-7. [Clean up in OnDestroy (`destroy()`)](#clean-up-in-ondestroy-destroy)
-8. [Read-only view](#read-only-view)
-9. [Print / Save as PDF (`print()`)](#print--save-as-pdf-print)
-10. [Languages](#languages)
-11. [Using the visual designer (Builder)](#using-the-visual-designer-builder)
-12. [Persisting and loading schemas](#persisting-and-loading-schemas)
-13. [Storing answers](#storing-answers)
-14. [Files and signatures in the answers](#files-and-signatures-in-the-answers)
-15. [Uploading files (`uploadProvider`)](#uploading-files-uploadprovider)
-16. [Drafts and resume](#drafts-and-resume)
-17. [Troubleshooting](#troubleshooting)
+2. [Using the ODC library](#using-the-odc-library)
+3. [How to call Client Actions from a JavaScript node](#how-to-call-client-actions-from-a-javascript-node)
+4. [Add the scripts and styles](#add-the-scripts-and-styles)
+5. [Render a form in a Block](#render-a-form-in-a-block)
+6. [Dynamic options (`optionsProvider`)](#dynamic-options-optionsprovider)
+7. [Handle the submitted answers](#handle-the-submitted-answers)
+8. [Clean up in OnDestroy (`destroy()`)](#clean-up-in-ondestroy-destroy)
+9. [Read-only view](#read-only-view)
+10. [Print / Save as PDF (`print()`)](#print--save-as-pdf-print)
+11. [Languages](#languages)
+12. [Using the visual designer (Builder)](#using-the-visual-designer-builder)
+13. [Persisting and loading schemas](#persisting-and-loading-schemas)
+14. [Storing answers](#storing-answers)
+15. [Files and signatures in the answers](#files-and-signatures-in-the-answers)
+16. [Uploading files (`uploadProvider`)](#uploading-files-uploadprovider)
+17. [Drafts and resume](#drafts-and-resume)
+18. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -62,6 +63,61 @@ The schema and the answers are JSON text: store them in `Text` attributes with *
 
 ---
 
+## Using the ODC library
+
+In ODC, the `OpenForms` library has the renderer and the builder as ready blocks: add it with **Manage Dependencies**, drag `Renderer` or `Builder` to a screen and set the inputs. The scripts and the styles come with the blocks, so the steps under [Add the scripts and styles](#add-the-scripts-and-styles) are not needed. The rest of this guide is for O11, and for ODC apps that import the scripts themselves. The blocks below are from library version 1.8.0.
+
+The forms follow the OutSystems UI tokens of your app's theme (`--color-primary`, `--border-radius-soft`, ...). For one form only, pass `ThemeJSON`, for example `{ "--of-color-primary": "#0a7d55" }`. Your app does not need the library's `OpenForms` theme: it is empty and will be removed in 1.9.0.
+
+**A form in three steps**
+
+1. `Renderer` with `FormSchemaJSON` = the schema, and `SavedAnswersJSON` when there are answers to show.
+2. Handle `FormSubmitted(AnswersJSON)`: save the answers.
+3. If saving can fail, set `ConfirmSubmit = True` and end the handler with `RendererSubmitDone`, or with `RendererSubmitFailed(Message)`: the form stays open and shows the message. The form waits until you call one of them, so call `RendererSubmitFailed` in the exception handler too.
+
+**Renderer inputs**
+
+| Input | Default | What it does |
+|---|---|---|
+| `FormSchemaJSON` | | The form (mandatory) |
+| `SavedAnswersJSON`, `IsReadOnly`, `FormLocale`, `UITranslations` | | Answers to show, read-only view, language and interface texts |
+| `InstanceId` | `""` | Names the form for the actions; needed only with two forms on one screen |
+| `ShowNavigation` | `True` | `False` hides Previous / Next / Submit, for buttons of your own |
+| `ValidateOn` | `"submit"` | When fields are checked: `"submit"`, `"blur"` or `"change"` |
+| `UseMessageEvent` | `False` | `True`: no toast; the `Message` event instead |
+| `ConfirmSubmit` | `False` | See step 3 above |
+| `DraftJSON` | `""` | A draft to restore |
+| `DraftStorage`, `DraftKey`, `ResumeDraft` | `""`, `""`, `"ask"` | Keep the draft in the browser: see [Drafts and resume](#drafts-and-resume) |
+| `ThemeJSON` | `""` | CSS custom properties for this form |
+| `UseOptionsProvider`, `UseUploadProvider` | `False` | Your app supplies options and stores files (below) |
+
+**Renderer events:** `FormSubmitted(AnswersJSON)`, `FieldChange(AnswersJSON, ChangedKey)`, `PageChanged(PageIndex, IsFirstPage, IsLastPage)`, `ValidationFailed(ErrorsJSON)`, `Message(Text, Type, Reason)`, `DraftChanged(DraftJSON)`, `DraftRestored(DraftJSON)`, `OptionsRequested`, `FileUploadRequested` and `FileRemoved(ReferenceJSON, FieldKey, Reason, FileIndex)`. Only the first two need a handler.
+
+**Client actions:** `RendererNext`, `RendererPrevious`, `RendererGoToPage`, `RendererValidate`, `RendererSubmit`, `RendererSubmitDone`, `RendererSubmitFailed`, `RendererFocusField`, `RendererSetValue`, `RendererGetAnswers`, `RendererGetDraft`, `RendererClearDraft`, `RendererPrint`, `RendererProvideOptions`, `RendererProvideUpload` and `RendererRejectRequest`. Each takes an `InstanceId`; leave it empty when the screen has one form. `RendererSetValue` takes the value as JSON, so a text needs its quotes: `"""Lisbon"""` in an expression. `RendererGoToPage` returns `Moved = True` when the page in view changed, also when a page on the way was wrong and the form opened that one.
+
+**Buttons of your own.** Set `ShowNavigation = False`, keep `IsFirstPage` and `IsLastPage` from `PageChanged` in local variables, and show Previous when it is not the first page, Next (`RendererNext`) when it is not the last, and Submit (`RendererSubmit`) when it is.
+
+**Upgrading the ODC library from 1.0.7.** The names you use stay the same, and every new input is optional. Check these before you publish:
+
+- **Fields with options from an API.** 1.0.7 showed built-in demo lists for URLs with `countries` or `departments`. They are gone: the field says "Options source not configured.", and a required one can't be submitted. Set `UseOptionsProvider = True` and answer `OptionsRequested` (next paragraph). Use the same values as before, so stored answers still match.
+- **Numbers.** `AnswersJSON` has `12`, or `null` when empty, where 1.0.7 had `"12"` and `""`. Check the logic that reads them. Answers stored by 1.0.7 still open.
+- **Theme.** The styles are in the blocks now, and the `OpenForms` theme is empty. An app theme based on it loses the colours, font and corner radius it set: add the ones you want to your own theme. If you copied OpenForms' old styles into your theme, remove them, because they override the new ones.
+- **Hidden fields** are cleared on every page, and **a failed file** stops Next and Submit until the person retries or removes it.
+
+**Options from your data.** Set `UseOptionsProvider = True` and handle `OptionsRequested(RequestId, FieldKey, OptionsUrl, Locale)`. `OptionsUrl` is the text written in the form design (for example `Countries`). Get the records, serialize a list with the attributes `Label` and `Value`, and call `RendererProvideOptions(RequestId, OptionsJSON)`, or `RendererRejectRequest(RequestId)` when it fails. The field shows an error after 30 seconds without an answer.
+
+**Files in your storage.** Set `UseUploadProvider = True` and handle `FileUploadRequested(RequestId, FieldKey, FileName, MimeType, Size, DataUrl, IsCapture)`:
+
+1. `DataUrl` is `data:<type>;base64,<content>`. Store the part after the comma (`Base64ToBinary`). When `IsCapture` is `True` the field asks your app for the photo: there is no file yet, so take the picture first.
+2. Call `RendererProvideUpload(RequestId, ReferenceJSON)` with, for example, `{ "id": 123, "url": "https://..." }`. The answer keeps this reference, never the content. When it fails, call `RendererRejectRequest(RequestId, Message)`: the field shows the message. A question that takes several files raises the event once per file, each with its own `RequestId`. When the person closes the camera without a photo (`IsCapture` is `True`), call `RendererProvideUpload` with an empty `ReferenceJSON` (`""`): the field goes back to how it was and does not block the form. `RendererRejectRequest` would leave a failed file, which blocks until it is retried or removed.
+3. Handle `FileRemoved` to delete the files that leave the form. `FileIndex` is the position the file had in the answer; the first is 0. An answer that comes after 5 minutes is too late: `FileRemoved` is raised with the reason `discarded` and `FileIndex` -1.
+
+**Builder block.** Inputs `ExistingSchemaJSON`, `UITranslations`, `InstanceId`, `FieldTypes` (for example `"text,date,file"`; empty for all), `IsReadOnly`, `Locales` (`[{ "code": "pt-BR", "label": "Português" }]`) and `ThemeJSON`. Events `SchemaUpdated(schemaJSON)`, on every change, and `DirtyChanged(IsDirty)`. Actions `BuilderGetSchema`, `BuilderMarkSaved` (call it after saving, so `DirtyChanged` reports `False`), `BuilderUndo` and `BuilderRedo`.
+
+**Two forms on one screen.** Give each block its own `InstanceId` and pass it to the actions. Without it, an action with two possible forms does nothing and says so in the browser console.
+
+---
+
 ## How to call Client Actions from a JavaScript node
 
 In a JavaScript node (Reactive Web in O11, and ODC) you call a Client Action as `$actions.ActionName(...)`:
@@ -79,9 +135,9 @@ Every action used in this guide lists its input parameters in call order.
 **Option A — Scripts resource (recommended, works offline).**
 
 1. Download the files pinned to the version you use:
-   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/renderer.js`
-   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/builder.js` (only for designer screens)
-   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.css`
+   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/renderer.js`
+   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/builder.js` (only for designer screens)
+   - `https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/openforms.css`
 2. O11 Reactive: **Interface → Scripts → Import Script…**. ODC: **Interface → Scripts → Import script**. Import `renderer.js` (and `builder.js`).
 3. Select your Block (or Screen) and add the script to its **Required Scripts**.
    Adding the same script to both a Block and a Screen is safe: loading it twice keeps the first definition and only logs a warning if the versions differ.
@@ -94,12 +150,12 @@ Every action used in this guide lists its input parameters in call order.
 - CSS: first line of the Theme style sheet:
 
   ```css
-  @import url("https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/openforms.css");
+  @import url("https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/openforms.css");
   ```
 
-- JS: in the Block's `OnInitialize`, use the OutSystems UI **RequireScript** action with `URL = "https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.7.0/src/renderer.js"`. Make sure the script has finished loading before the `OnReady` JavaScript node runs.
+- JS: in the Block's `OnInitialize`, use the OutSystems UI **RequireScript** action with `URL = "https://cdn.jsdelivr.net/gh/henriquefps/open-forms@1.8.0/src/renderer.js"`. Make sure the script has finished loading before the `OnReady` JavaScript node runs.
 
-> Use the CDN only if your environment allows external scripts (CSP, offline use). Pin an exact version (`open-forms@1.7.0`, as in the URLs above), never `@latest`.
+> Use the CDN only if your environment allows external scripts (CSP, offline use). Pin an exact version (`open-forms@1.8.0`, as in the URLs above), never `@latest`.
 
 ---
 
@@ -136,9 +192,9 @@ window._openForms = window._openForms || {};
 window._openForms[$parameters.ContainerId] = renderer;
 ```
 
-Constructor options: `containerEl`, `onSubmit(answers)` (required), `onFieldChange(answers, changedKey)` (optional, fired on every answer change, including signatures and uploads), `onPageChange(index, page)`, `onValidationError(errors)`, `locale`, `translations`, `optionsProvider`, `uploadProvider` and `onFileRemoved` (see [Uploading files](#uploading-files-uploadprovider)), `handwritingFontUrl`, `idPrefix`, and the draft options `onDraftChange`, `draftDebounceMs`, `draftStorage`, `draftKey`, `resumeDraft` (see [Drafts and resume](#drafts-and-resume)). `OpenFormRenderer.VERSION` returns the library version at runtime.
+Constructor options: `containerEl`, `onSubmit(answers)` (required), `onFieldChange(answers, changedKey)` (optional, fired on every answer change, including signatures and uploads), `onPageChange(index, page)`, `onValidationError(errors)`, `locale`, `translations`, `optionsProvider`, `uploadProvider` and `onFileRemoved` (see [Uploading files](#uploading-files-uploadprovider)), `handwritingFontUrl`, `idPrefix`, and the draft options `onDraftChange`, `draftDebounceMs`, `draftStorage`, `draftKey`, `resumeDraft`, `onDraftRestored` (see [Drafts and resume](#drafts-and-resume)). To use your own buttons and messages: `showNavigation: false`, `onNavigationChange({ pageIndex, isFirstPage, isLastPage, reason })`, `onMessage(text, type, context)` and `validateOn` (`"submit"`, `"blur"` or `"change"`). `OpenFormRenderer.VERSION` returns the library version at runtime.
 
-The renderer also has methods you can call from other JavaScript nodes through `window._openForms[ContainerId]`: `validate()`, `submit()`, `getAnswers()`, `setValue(key, value)`, `goToPage(index)`, `getVisiblePages()`, `setLocale(locale)`, `print({ title })`, `getDraft()`, `restoreDraft(draft)`, `clearDraft()` and `destroy()`. Pages can be skipped with page-level `conditionalRules` (see the [Schema Reference](SCHEMA_REFERENCE.md#page-branching-rules-on-a-page)); `goToPage` returns `false` for a skipped page. See the [Integration Guide](INTEGRATION_GUIDE.md#methods).
+The renderer also has methods you can call from other JavaScript nodes through `window._openForms[ContainerId]`: `validate({ page, key, showErrors })`, `submit()`, `getAnswers()`, `setValue(key, value)`, `goToPage(index)`, `next()`, `previous()`, `isFirstPage()`, `isLastPage()`, `focusField(key)`, `getVisiblePages()`, `setLocale(locale)`, `print({ title })`, `getDraft()`, `restoreDraft(draft)`, `clearDraft()` and `destroy()`. Pages can be skipped with page-level `conditionalRules` (see the [Schema Reference](SCHEMA_REFERENCE.md#page-branching-rules-on-a-page)); `goToPage` returns `false` for a skipped page. See the [Integration Guide](INTEGRATION_GUIDE.md#methods).
 
 On the parent screen, handle the Block's `OnSubmitted` event with a Client Action `OnFormSubmitted` (input `AnswersJSON`, Text) — see [Handle the submitted answers](#handle-the-submitted-answers).
 
@@ -635,7 +691,7 @@ uploadProvider: function (file, context) {
 
 The answer keeps only `{ name, size, type, id }`; your sync logic replaces the local id by the server id when the upload finishes, and `AnswersJSON` never carries the image.
 
-**Cleaning up.** Add `onFileRemoved: function (reference, context) { return $actions.DeleteAttachment(reference.id); }` so files that leave the form don't stay orphaned in your database. It is called with `context.reason`:
+**Cleaning up.** Add `onFileRemoved: function (reference, context) { return $actions.DeleteAttachment(reference.id); }` so files that leave the form don't stay orphaned in your database. It is called with `context.index` (the file's position in the answer) and `context.reason`:
 
 | `reason` | When |
 | :--- | :--- |
@@ -647,7 +703,7 @@ The answer keeps only `{ name, size, type, id }`; your sync logic replaces the l
 
 It is never called for Base64 answers. With the mobile queue pattern, `reference.id` is the local id: cancel or delete the queue entry (and the server record, if it already synced).
 
-**Submitting.** While an upload runs, `submit()` reports an error on that field ("Wait for the upload to finish.", `type: "uploadPending"`) instead of waiting; a required file field is satisfied only by a completed upload. Show references back with `reference.url` (only `https:`, `http:`, `blob:` or `data:` URLs are linked or previewed; without one the file is listed by name).
+**Submitting.** While an upload runs, `submit()` reports an error on that field ("Wait for the upload to finish.", `type: "uploadPending"`) instead of waiting. A failed upload still shown in the field blocks too ("Not added. Try again or remove it.", `type: "uploadFailed"`) until a retry succeeds or the user removes it. Both errors exist only in the browser. A required file field is satisfied only by a completed upload. Show references back with `reference.url` (only `https:`, `http:`, `blob:` or `data:` URLs are linked or previewed; without one the file is listed by name).
 
 ---
 

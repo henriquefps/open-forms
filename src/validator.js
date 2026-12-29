@@ -54,7 +54,7 @@ const eachColumnField = (rows, fn) => (rows || []).forEach(row => ((row && row.c
 }));
 
 class OpenFormValidator {
-  static VERSION = '1.7.0';
+  static VERSION = '1.8.0';
 
   /** Schema format version this build understands (same as OpenFormRenderer.SCHEMA_VERSION). */
   static SCHEMA_VERSION = 2;
@@ -332,7 +332,8 @@ class OpenFormValidator {
   }
 
   /** Copy of OpenFormRenderer#hasFileAnswer. */
-  static hasFileAnswer(val) {
+  static hasFileAnswer(val, multiple = false) {
+    if (multiple) return Array.isArray(val) && val.some(file => OpenFormValidator.hasFileAnswer(file));
     if (val && typeof val === 'object') return !!(val.name || val.content);
     return typeof val === 'string' && val.trim() !== '';
   }
@@ -649,7 +650,7 @@ class ValidationRun {
           const clean = {};
           subFields.forEach(subField => {
             if (!hasOwn(item, subField.key)) return;
-            const subValue = subField.type === 'number' ? OpenFormValidator.toNumberAnswer(item[subField.key]) : item[subField.key];
+            const subValue = ValidationRun.normalizeValue(subField, item[subField.key]);
             if (ValidationRun.isValueOfType(subField, subValue, true)) clean[subField.key] = subValue;
             else this.typeErrors.add(`${field.key}\u0000${itemIndex}\u0000${subField.key}`);
           });
@@ -669,7 +670,7 @@ class ValidationRun {
         });
         value = clean;
       } else {
-        if (field.type === 'number') value = OpenFormValidator.toNumberAnswer(value);
+        value = ValidationRun.normalizeValue(field, value);
         if (!ValidationRun.isValueOfType(field, value, false)) {
           this.typeErrors.add(field.key);
           return;
@@ -684,6 +685,24 @@ class ValidationRun {
       if (field.type === 'repeater') this._ensureItemDefaults(field);
     });
     return answers;
+  }
+
+  /**
+   * As OpenFormRenderer#normalizeAnswerTypes: numbers sent as text, and a `multiple` file field
+   * whose record was stored while it still held a single file ('' or one file object).
+   */
+  static normalizeValue(field, value) {
+    if (field.type === 'number') return OpenFormValidator.toNumberAnswer(value);
+    if (field.type === 'file' && field.multiple) {
+      if (value === '') return [];
+      if (isPlainObject(value)) return [value];
+    }
+    return value;
+  }
+
+  /** Copy of OpenFormRenderer._hasTooManyFiles. */
+  static _hasTooManyFiles(field, val) {
+    return field.type === 'file' && !!field.multiple && field.maxFiles >= 1 && Array.isArray(val) && val.length > field.maxFiles;
   }
 
   /**
@@ -710,6 +729,7 @@ class ValidationRun {
         // '' is the empty top-level default (and what clearing writes); items start with []
         return value === '' || (Array.isArray(value) && value.every(v => typeof v === 'string' || (typeof v === 'number' && isFinite(v))));
       case 'file':
+        if (field.multiple) return Array.isArray(value) && value.every(ValidationRun.isFileReference);
         return value === '' || ValidationRun.isFileReference(value);
       default:
         return !inItem;
@@ -768,6 +788,8 @@ class ValidationRun {
       });
     } else if (field.type === 'number') {
       this.answers[field.key] = null;
+    } else if (field.type === 'file' && field.multiple) {
+      this.answers[field.key] = [];
     } else {
       this.answers[field.key] = '';
     }
@@ -781,7 +803,7 @@ class ValidationRun {
       if (!item || typeof item !== 'object' || !subField.key || subField.key in item) return;
       if (subField.type === 'boolean') {
         item[subField.key] = subField.defaultValue !== undefined ? subField.defaultValue : false;
-      } else if (subField.type === 'checkbox') {
+      } else if (subField.type === 'checkbox' || (subField.type === 'file' && subField.multiple)) {
         item[subField.key] = [];
       } else if (subField.type === 'number') {
         item[subField.key] = null;
@@ -938,7 +960,7 @@ class ValidationRun {
     } else if (field.type === 'matrix') {
       if (typeof val !== 'object') return true;
       return Object.values(val).some(v => v !== undefined && v !== null && v !== '');
-    } else if (field.type === 'checkbox') {
+    } else if (field.type === 'checkbox' || (field.type === 'file' && field.multiple)) {
       return Array.isArray(val) ? val.length > 0 : val !== '';
     }
     return val !== '';
@@ -959,6 +981,7 @@ class ValidationRun {
       return out;
     }
     if (field.type === 'number') return null;
+    if (field.type === 'file' && field.multiple) return [];
     return '';
   }
 
@@ -1132,7 +1155,7 @@ class ValidationRun {
 
   /** Required check of OpenFormRenderer#validatePage for one value. */
   static _isMissing(field, val) {
-    if (field.type === 'file') return !OpenFormValidator.hasFileAnswer(val);
+    if (field.type === 'file') return !OpenFormValidator.hasFileAnswer(val, field.multiple);
     if (field.type === 'signature') return !OpenFormValidator.hasSignatureAnswer(val);
     if (field.type === 'checkbox') return !Array.isArray(val) || val.length === 0;
     if (field.type === 'matrix') {
@@ -1165,6 +1188,7 @@ class ValidationRun {
   _checkValue(field, val, isRequired, typeErrorKey) {
     if (this.typeErrors.has(typeErrorKey)) return 'invalidType';
     if (isRequired && ValidationRun._isMissing(field, val)) return 'required';
+    if (ValidationRun._hasTooManyFiles(field, val)) return 'itemCount';
     if (OPTION_TYPES.includes(field.type) && field.type !== 'matrix') {
       const options = this._allowedOptions(field);
       const values = field.type === 'checkbox' ? (Array.isArray(val) ? val : []) : (val === '' ? [] : [val]);
